@@ -168,6 +168,7 @@ For `diagram.format` `ascii` (or `auto` on Azure DevOps), read `references/diagr
   Mermaid renders in Azure DevOps pull requests, but an older organisation or a server may not have it, so
   `auto` draws plain text there. GitLab draws fenced Mermaid in merge request descriptions.
 - Write `graph LR`. Azure DevOps rejects the `flowchart` keyword.
+- `diagram --host github|gitlab|azure-devops` shows what `auto` picks; `--theme <name>` overrides the theme.
 - Use the ```` ```mermaid ```` fence. Both platforms accept it.
 - Leave out links you write yourself, HTML other than `<br>`, and beta diagram types. The tool's own `click` lines are the one exception, and only on GitHub.
 - GitHub blanks a theme value that contains a hyphen. That is why the font is `Inter, Helvetica, Arial`.
