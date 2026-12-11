@@ -56,6 +56,10 @@ type Options struct {
 	// kind by editing the begin marker. Empty or auto accepts what the marker says.
 	Format string
 	Lint   LintFunc
+	// Version is the version of this pr-brief. A description stamped by a newer one follows rules
+	// that this gate does not know, so its findings are warnings here and CI, which runs the
+	// current gate, decides. Empty or a dev build never downgrades.
+	Version string
 	// Host is where the PR lives: host.GitHub or host.AzureDevOps. It sets the length
 	// limit. Empty means GitHub.
 	Host string
@@ -77,7 +81,30 @@ var (
 )
 
 // Check validates a whole PR description.
+//
+// A description that a newer pr-brief wrote may follow rules this gate does not know yet, so it would
+// fail here for a reason that is not the author's. The newer tool stamps its version in the block. When
+// that version is above o.Version, every finding except the length limit becomes a warning, and the
+// current gate in CI decides. A body with no stamp, a dev build and an equal or older stamp are checked in full.
 func Check(text string, o Options) Result {
+	res := check(text, o)
+	stamp := body.ToolVersion(body.WithoutFold(strings.ReplaceAll(text, "\r\n", "\n")))
+	if stamp == "" || !versionLess(o.Version, stamp) || res.OK() {
+		return res
+	}
+	var kept []Finding
+	for _, f := range res.Findings {
+		if f.Rule == "length" || f.Rule == "skip" {
+			kept = append(kept, f)
+			continue
+		}
+		res.Warnings = append(res.Warnings, fmt.Sprintf("[%s] %s (not enforced here: written by pr-brief %s, newer than this gate %s; update pr-brief, CI runs the current gate)", f.Rule, f.Message, stamp, o.Version))
+	}
+	res.Findings = kept
+	return res
+}
+
+func check(text string, o Options) Result {
 	var res Result
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 

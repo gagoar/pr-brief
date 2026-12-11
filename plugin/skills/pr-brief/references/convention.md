@@ -23,6 +23,7 @@ A rule changes only in a plugin release. The constants live in `internal/convent
 | Function labels | The name only. Never `(` or `)`. |
 | Legend | One line of text directly under each diagram, naming each colour the diagram uses. Printed by `pr-brief diagram`. |
 | Mermaid keywords | `graph` only. Never `flowchart`. No `click` or link you write: only the one `pr-brief diagram` puts on a Functions box. |
+| Version stamp | `assemble` writes `<!-- pr-brief:tool v<version> -->` as the last line of the block. A gate older than the stamp does not know the rules that wrote the description, so it reports its findings as warnings, and the length limit still fails. CI runs the current gate and decides. |
 | Small PR | 3 code files or fewer: no diagram. Write `<!-- pr-brief:no-diagram: <reason> -->`. |
 | Config-only PR | No diagram. Same marker. |
 | Tickets | Every ticket of the old description and the branch name stays, in one visible `**Tickets:**` line above the begin marker. A rewrite never drops one. `pr-brief body improve` and `pr-brief tickets` write it. What counts as a ticket comes from the `tickets.pattern` setting. By default that is any Jira or Linear style key such as `ABC-123`. Jira and Linear links are always read. |

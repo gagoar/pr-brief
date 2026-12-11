@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/gagoar/pr-brief/internal/body"
 )
 
 // diagramPlaceholder is a line that stands for the output of `pr-brief diagram --flow FILE`, or
@@ -103,7 +105,7 @@ func runAssemble(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fmt.Fprint(stderr, lerr.String())
 
 	if *noTickets {
-		fmt.Fprint(stdout, linked.String())
+		fmt.Fprint(stdout, body.Stamp(linked.String(), version))
 		return 0
 	}
 
@@ -124,6 +126,6 @@ func runAssemble(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return code
 	}
 	fmt.Fprint(stderr, terr.String())
-	fmt.Fprint(stdout, ticketed.String())
+	fmt.Fprint(stdout, body.Stamp(ticketed.String(), version))
 	return 0
 }

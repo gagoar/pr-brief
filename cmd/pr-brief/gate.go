@@ -155,7 +155,7 @@ func runGate(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "pr-brief gate:", err)
 			return 2
 		}
-		res := gate.Check(text, gate.Options{Style: st, Theme: th, Format: fm, Lint: steHard, Host: h, Branch: branch, Tickets: find})
+		res := gate.Check(text, gate.Options{Version: version, Style: st, Theme: th, Format: fm, Lint: steHard, Host: h, Branch: branch, Tickets: find})
 		if *probe {
 			written, why := gate.Probe(text, res)
 			emitProbe(stdout, written, why)
@@ -243,7 +243,7 @@ func gateHook(stdin io.Reader, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "pr-brief: bad config:", err)
 		}
 		find, _ := ticketFinder(cwd, false)
-		return gate.Options{Style: st, Theme: th, Format: fm, Lint: steHard, Host: host.FromGit(cwd), Branch: branchOrCurrent("", cwd), Tickets: find}
+		return gate.Options{Version: version, Style: st, Theme: th, Format: fm, Lint: steHard, Host: host.FromGit(cwd), Branch: branchOrCurrent("", cwd), Tickets: find}
 	})
 	if reason != "" {
 		fmt.Fprintln(stdout, string(gate.DenyJSON(reason)))
@@ -336,7 +336,7 @@ func gateCI(stdout, stderr io.Writer, probe bool) int {
 		return 2
 	}
 	find, _ := ticketFinder(ws, true)
-	res := gate.Check(text, gate.Options{Style: st, Theme: th, Format: fm, Lint: steHard, Host: host.GitHub, Branch: ev.PullRequest.Head.Ref, Tickets: find})
+	res := gate.Check(text, gate.Options{Version: version, Style: st, Theme: th, Format: fm, Lint: steHard, Host: host.GitHub, Branch: ev.PullRequest.Head.Ref, Tickets: find})
 	if probe {
 		written, why := gate.Probe(text, res)
 		emitProbe(stdout, written, why)

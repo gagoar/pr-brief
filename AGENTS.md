@@ -16,4 +16,5 @@ Rules an agent cannot infer from the code:
 - A release is a version bump in `plugin/.claude-plugin/plugin.json` merged to main. Never tag by hand: `.github/workflows/release.yml` tests, builds the binaries, tags, publishes and moves `v0`. Check it with `actionlint`.
 - The model draws the plain-text diagram. The tool prints a spec and a skeleton, and the gate checks the boxes against the hidden flow comment, not the lines. Never write in a doc that the gate checks a drawing exactly. The test drawings are in `internal/diagram/testdata/drawings/`: make them by hand, as the model would.
 - Use `--base origin/main` with `pr-brief shape`. Local `main` can be old.
+- A change to a gate rule fails in the hook until it is released, because the hook runs the installed gate. To test it before then, set `PR_BRIEF_BIN` in your own `settings.json` `env` to the binary `./build.sh` writes (see `plugin/skills/pr-brief/references/hook.md`). Never make the hook pick a binary from the repo it checks.
 - Check: `go test ./... && gofmt -l . && go vet ./... && claude plugin validate --strict .`
