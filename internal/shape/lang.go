@@ -26,6 +26,7 @@ type Func struct {
 	Refs              []string // IaC: names of other symbols this block mentions
 	Runs              []string // workflow job: repo paths of scripts its steps run
 	Status            string   // A, M, D, or "" when unchanged
+	DiffLine          int      // first line of the function that the PR diff shows; 0 when unchanged
 	ChangedLines      int
 	Risk              Risk
 	body              []string

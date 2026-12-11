@@ -66,6 +66,9 @@ func runDiagram(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	formatFlag := fs.String("format", "", "mermaid, ascii or auto (default: the diagram.format setting; auto follows the host)")
 	hostFlag := fs.String("host", "", "github, gitlab or azure-devops; decides what auto draws (default: from the git remote)")
 	raw := fs.Bool("raw", false, "print the diagram source without the code fence")
+	pr := fs.Int("pr", 0, "the PR number: a box opens its function in the PR diff (default: on --branch)")
+	branch := fs.String("branch", "", "the branch a box opens its function on when there is no PR (default: the current branch)")
+	remote := fs.String("remote", "", "the repository URL (default: the origin remote)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -125,7 +128,7 @@ func runDiagram(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "pr-brief diagram:", err)
 		return 1
 	}
-	src, err := diagram.Render(flow, th)
+	src, err := diagram.RenderLinked(flow, th, clickLinks(*remote, *pr, *branch, cwd))
 	if err != nil {
 		fmt.Fprintln(stderr, "pr-brief diagram:", err)
 		return 1

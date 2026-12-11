@@ -58,6 +58,15 @@ func runAssemble(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 				dargs = append(dargs, flagName, v)
 			}
 		}
+		if *pr > 0 {
+			dargs = append(dargs, "--pr", strconv.Itoa(*pr))
+		}
+		if *branch != "" {
+			dargs = append(dargs, "--branch", *branch)
+		}
+		if *remote != "" {
+			dargs = append(dargs, "--remote", *remote)
+		}
 		var out, errb bytes.Buffer
 		if code := runDiagram(dargs, nil, &out, &errb); code != 0 {
 			fmt.Fprintf(stderr, "pr-brief assemble: flow %s: %s", file, errb.String())

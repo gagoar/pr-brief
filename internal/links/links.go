@@ -203,6 +203,33 @@ func Valid(path, target string) bool {
 	return false
 }
 
+var (
+	diffLineRe   = regexp.MustCompile(`^diff-[0-9a-f]{64}R([1-9][0-9]*)$`)
+	branchLineRe = regexp.MustCompile(`^L([1-9][0-9]*)$`)
+)
+
+// LineOf is the line a link points at: the R<n> of a diff anchor, the #L<n> of a branch link
+// or the line= of an Azure DevOps link. It is 0 for a link to a whole file.
+func LineOf(target string) int {
+	u, err := url.Parse(target)
+	if err != nil {
+		return 0
+	}
+	for _, re := range []*regexp.Regexp{diffLineRe, branchLineRe} {
+		if m := re.FindStringSubmatch(u.Fragment); m != nil {
+			n, _ := strconv.Atoi(m[1])
+			return n
+		}
+	}
+	n, _ := strconv.Atoi(u.Query().Get("line"))
+	return n
+}
+
+// ValidAt is Valid for a link that must point at one line of path.
+func ValidAt(path string, line int, target string) bool {
+	return line > 0 && Valid(path, target) && LineOf(target) == line
+}
+
 // RewriteReadFirst rewrites the first cell of each row of the "Read these first" table.
 // link returns the URL for a path. It returns the new body, the number of rows linked, and
 // the first cells it could not read (they are left as they were). A body with no such

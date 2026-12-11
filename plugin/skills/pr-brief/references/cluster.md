@@ -48,5 +48,5 @@ Return only this JSON. No prose around it.
 }
 ```
 
-Keep every `node` and `id` from the input unless you remove it. Say what you could not confirm in
+Keep every `node` and `id` from the input unless you remove it. Keep each function's `file`, `line` and `diffLine`: a box links with them. Say what you could not confirm in
 `unsure`. Do not guess.

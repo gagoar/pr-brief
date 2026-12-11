@@ -28,6 +28,13 @@ type Node struct {
 	Label     string `json:"label"`
 	Status    string `json:"status"` // added | modified | removed | context
 	RiskScore int    `json:"riskScore,omitempty"`
+
+	// File and Line say where the function is defined, in the new tree. They let a box link to
+	// its definition. DiffLine is a line of the function that the PR diff shows; copy it from the
+	// `shape` report. All three are optional: a node without a File has no link.
+	File     string `json:"file,omitempty"`
+	Line     int    `json:"line,omitempty"`
+	DiffLine int    `json:"diffLine,omitempty"`
 }
 
 // Edge is a call or data flow. Status picks the arrow.
@@ -107,6 +114,9 @@ func (f Flow) Validate() error {
 		if strings.ContainsAny(n.Label, "()") {
 			return fmt.Errorf("invalid flow: label of %s is %q; labels are names only, with no parentheses", n.ID, n.Label)
 		}
+		if err := n.validateLocation(); err != nil {
+			return err
+		}
 		if utf8.RuneCountInString(Label(n)) > convention.MaxLabel {
 			return fmt.Errorf("invalid flow: label of %s is %d characters; the limit is %d", n.ID, utf8.RuneCountInString(Label(n)), convention.MaxLabel)
 		}
@@ -142,6 +152,40 @@ func (f Flow) Validate() error {
 		return fmt.Errorf("invalid flow: %d context nodes; the limit is %d", ctx, convention.MaxContext)
 	}
 	return nil
+}
+
+// validateLocation checks the optional File, Line and DiffLine of a node.
+func (n Node) validateLocation() error {
+	if n.Line < 0 || n.DiffLine < 0 {
+		return fmt.Errorf("invalid flow: node %s has a negative line", n.ID)
+	}
+	if n.File == "" {
+		if n.Line > 0 || n.DiffLine > 0 {
+			return fmt.Errorf("invalid flow: node %s has a line but no file", n.ID)
+		}
+		return nil
+	}
+	if strings.HasPrefix(n.File, "/") || strings.Contains(n.File, "..") || strings.ContainsAny(n.File, "\"\\\n\r\t ") {
+		return fmt.Errorf("invalid flow: file of %s is %q; use a path inside the repository, with no spaces or quotes", n.ID, n.File)
+	}
+	return nil
+}
+
+// Target is the file and line a box opens, and whether the line is in the PR diff.
+// ok is false when the node has no link: no file, no line, or a function that no longer exists.
+func (n Node) Target() (file string, line int, inDiff bool, ok bool) {
+	if n.File == "" || n.Status == "removed" {
+		return "", 0, false, false
+	}
+	inDiff = n.Status == "added" || n.Status == "modified"
+	line = n.Line
+	if inDiff && n.DiffLine > 0 {
+		line = n.DiffLine
+	}
+	if line <= 0 {
+		return "", 0, false, false
+	}
+	return n.File, line, inDiff, true
 }
 
 // Risky reports whether a node gets the `!` prefix and a red border.
@@ -196,6 +240,9 @@ type report struct {
 			Label     string `json:"label"`
 			Status    string `json:"status"`
 			RiskScore int    `json:"riskScore"`
+			File      string `json:"file"`
+			Line      int    `json:"line"`
+			DiffLine  int    `json:"diffLine"`
 		} `json:"functions"`
 		Edges []Edge `json:"edges"`
 	} `json:"flows"`
@@ -219,7 +266,8 @@ func FromReport(data []byte, n int) (Flow, error) {
 		f.Outputs = append(f.Outputs, Port{ID: id, Kind: r.Refs[id].Kind})
 	}
 	for _, fn := range rf.Functions {
-		f.Nodes = append(f.Nodes, Node{ID: fn.Node, Label: fn.Label, Status: fn.Status, RiskScore: fn.RiskScore})
+		f.Nodes = append(f.Nodes, Node{ID: fn.Node, Label: fn.Label, Status: fn.Status, RiskScore: fn.RiskScore,
+			File: fn.File, Line: fn.Line, DiffLine: fn.DiffLine})
 	}
 	return f, f.Validate()
 }

@@ -30,6 +30,7 @@ type FuncOut struct {
 	Module    string   `json:"module,omitempty"`
 	File      string   `json:"file,omitempty"`
 	Line      int      `json:"line,omitempty"`
+	DiffLine  int      `json:"diffLine,omitempty"` // a line of the function that the PR diff shows
 	Risk      []string `json:"risk,omitempty"`
 	RiskScore int      `json:"riskScore,omitempty"`
 	Members   []string `json:"members,omitempty"` // collapsed functions
@@ -363,7 +364,7 @@ func toFuncOut(f *Func) FuncOut {
 	case "D":
 		st = "removed"
 	}
-	return FuncOut{ID: f.ID(), Label: f.Label(), Status: st, Module: f.Module(), File: f.File, Line: f.Start,
+	return FuncOut{ID: f.ID(), Label: f.Label(), Status: st, Module: f.Module(), File: f.File, Line: f.Start, DiffLine: f.DiffLine,
 		Risk: f.Risk.Reasons, RiskScore: f.Risk.Score}
 }
 
@@ -598,6 +599,9 @@ func mergeFuncs(label, id string, g []FuncOut) FuncOut {
 	mo := FuncOut{ID: id, Label: label, Status: "context", Module: g[0].Module, File: g[0].File, Line: g[0].Line}
 	allA, allD, anyChanged := true, true, false
 	for _, f := range g {
+		if mo.DiffLine == 0 && f.File == mo.File {
+			mo.DiffLine = f.DiffLine
+		}
 		if f.Status != "added" {
 			allA = false
 		}

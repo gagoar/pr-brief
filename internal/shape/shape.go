@@ -113,6 +113,28 @@ func startLine(hunks []Hunk) int {
 
 type span struct{ lo, hi int }
 
+// diffContext is how many unchanged lines GitHub shows around each change in a PR diff.
+const diffContext = 3
+
+// diffLine is the line of a function, in the new file, that a link into the PR diff can reach.
+// GitHub scrolls to a line only when the diff renders it: a changed line or one of the
+// diffContext lines around it. The function's first line is the best target, so it wins when
+// the diff shows it. A function edited deep inside shows its first changed line instead.
+// It returns 0 when no hunk touches the function.
+func diffLine(hunks []Hunk, start, end int) int {
+	first := 0
+	for _, h := range hunks {
+		lo, hi := h.NewStart, h.NewStart+max(h.NewCount, 1)-1
+		if start >= lo-diffContext && start <= hi+diffContext {
+			return start
+		}
+		if first == 0 && lo <= end && start <= hi {
+			first = max(lo, start)
+		}
+	}
+	return first
+}
+
 // Analyze reads the diff and builds the report.
 func Analyze(o Options) (*Report, error) {
 	if o.Dir == "" {
@@ -313,6 +335,7 @@ func markStatus(f *FileChange, newF, oldF []*Func, rep *Report, spans map[string
 		default:
 			continue
 		}
+		n.DiffLine = diffLine(f.Hunks, n.Start, n.End)
 		var added []string
 		for _, h := range f.Hunks {
 			lo, hi := h.NewStart, h.NewStart+max(h.NewCount, 1)-1
