@@ -43,6 +43,7 @@ const (
 	FoldEnd      = "<!-- pr-brief:fold:end -->"
 	SkipPrefix   = "> pr-brief skipped:"
 	NoDiagram    = "<!-- pr-brief:no-diagram:"
+	ToolPrefix   = "<!-- pr-brief:tool v"
 )
 
 // Diagram formats. auto picks from the host: Azure DevOps gets ascii, because its Mermaid

@@ -48,6 +48,7 @@ Node-link shaped. Schema: `schema/pr-brief-flow.schema.json`.
 | `inputs[].id` | `I1`, `I2`, ... The box shows `Input 1`, `Input 2`, ... The id stays short in edges and tables. |
 | `nodes[].id`, `label`, `status` | `F1`, ...; the function or module name, no parentheses (28 characters at most, `!` included); `added`, `modified`, `removed` or `context` |
 | `nodes[].riskScore` | 2 or more adds the `!` prefix and a red border |
+| `nodes[].file`, `line`, `diffLine` | Where the function is. Copy all three from the `shape` function. A box with a `file` and a `line` opens it: a changed function in the PR diff, an unchanged one on the branch. Leave them out and the box has no link. |
 | `outputs[].id`, `kind` | `O1`, ...; `db` draws a cylinder, `event` a flag, anything else a box |
 | `edges[]` | `new` is `==>`, `existing` is `-->`, `removed` is `-.->` |
 
@@ -85,7 +86,7 @@ each output after the whole Functions box. The tool adds them. Do not remove the
 - The line directly under the chart is the Legend, with exactly the colours the diagram uses. The gate compares it to what the tool prints.
 - Edges run left to right only. Nothing leaves an Output. Nothing enters an Input.
 - Limits: 9 nodes, 14 edges (the invisible links do not count), 28 characters per label, 2 context nodes.
-- No `flowchart`, no `click`, no links.
+- No `flowchart`. Never write a `click` or a link yourself: the tool puts one on each Functions box that has a `file` and a `line`, and the gate accepts only that line.
 - The init line, every `classDef`, the `class` line and every `linkStyle` line equal what the theme requires.
 - The invisible links are exactly the ones the tool adds.
 
@@ -167,8 +168,9 @@ For `diagram.format` `ascii` (or `auto` on Azure DevOps), read `references/diagr
   Mermaid renders in Azure DevOps pull requests, but an older organisation or a server may not have it, so
   `auto` draws plain text there. GitLab draws fenced Mermaid in merge request descriptions.
 - Write `graph LR`. Azure DevOps rejects the `flowchart` keyword.
+- `diagram --host github|gitlab|azure-devops` shows what `auto` picks; `--theme <name>` overrides the theme.
 - Use the ```` ```mermaid ```` fence. Both platforms accept it.
-- Leave out `click`, links, HTML other than `<br>`, and beta diagram types.
+- Leave out links you write yourself, HTML other than `<br>`, and beta diagram types. The tool's own `click` lines are the one exception, and only on GitHub.
 - GitHub blanks a theme value that contains a hyphen. That is why the font is `Inter, Helvetica, Arial`.
 - If `npx` exists, parse-check each diagram:
   `npx -y @mermaid-js/mermaid-cli -i diagram.mmd -o /tmp/out.svg`. Skip the check when `npx` is missing.

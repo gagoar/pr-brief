@@ -8,9 +8,39 @@ import (
 	"os/exec"
 	"strings"
 
+	"github.com/gagoar/pr-brief/internal/diagram"
 	"github.com/gagoar/pr-brief/internal/host"
 	"github.com/gagoar/pr-brief/internal/links"
 )
+
+// clickLinks returns the link of each box of a diagram: the definition of its function. A function
+// the PR changes opens in the PR diff (with --pr) or on the branch (before the PR exists). A function
+// the PR does not change opens on the branch. It returns nil, so no box is linked, when the remote is
+// not on GitHub: Azure DevOps has no link to a line of a pull request diff, and GitLab is not tested.
+func clickLinks(remote string, pr int, branch, cwd string) diagram.LinkFunc {
+	if remote == "" {
+		remote = host.Remote(cwd)
+	}
+	repo, ok := links.ParseRemote(remote)
+	if !ok || repo.Host != host.GitHub {
+		return nil
+	}
+	if branch == "" {
+		out, err := exec.Command("git", "-C", cwd, "rev-parse", "--abbrev-ref", "HEAD").Output()
+		if b := strings.TrimSpace(string(out)); err == nil && b != "HEAD" {
+			branch = b
+		}
+	}
+	return func(file string, line int, inDiff bool) string {
+		switch {
+		case inDiff && pr > 0:
+			return repo.DiffURLAt(pr, file, line)
+		case branch != "":
+			return repo.BranchURLAt(branch, file, line)
+		}
+		return ""
+	}
+}
 
 // runLinks makes each file in the "Read these first" table a link. Before the PR exists
 // it links to the file on the branch. With --pr it links to the file's diff in that PR, which

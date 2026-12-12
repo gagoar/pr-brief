@@ -57,8 +57,22 @@ func Ranker(nodes []string, edges [][2]string, outputs []string) []string {
 	return out
 }
 
+// LinkFunc returns the URL a box opens for a function at file:line, or "" for no link.
+// inDiff is true for a function the PR changes: its link may point into the PR diff.
+type LinkFunc func(file string, line int, inDiff bool) string
+
+// ClickLine is the line that makes the box of node id open url. The tooltip is the
+// place it leads to, `file:line`; the gate reads it to check the URL.
+func ClickLine(id, url, file string, line int) string {
+	return fmt.Sprintf(`  click %s href "%s" "%s:%d"`, id, url, file, line)
+}
+
 // Render returns the complete diagram source (no code fence, no trailing newline).
-func Render(f Flow, th theme.Theme) (string, error) {
+func Render(f Flow, th theme.Theme) (string, error) { return RenderLinked(f, th, nil) }
+
+// RenderLinked is Render with a link on each box that has a place to go. A nil link,
+// a node without a file or line, or a removed function gets no link.
+func RenderLinked(f Flow, th theme.Theme, link LinkFunc) (string, error) {
 	if err := f.Validate(); err != nil {
 		return "", err
 	}
@@ -107,6 +121,17 @@ func Render(f Flow, th theme.Theme) (string, error) {
 	}
 	for _, l := range th.Defs(kinds) {
 		w("%s", l)
+	}
+	if link != nil {
+		for _, n := range f.Nodes {
+			file, line, inDiff, ok := n.Target()
+			if !ok {
+				continue
+			}
+			if u := link(file, line, inDiff); u != "" {
+				w("%s", ClickLine(n.ID, u, file, line))
+			}
+		}
 	}
 	return strings.TrimRight(b.String(), "\n"), nil
 }

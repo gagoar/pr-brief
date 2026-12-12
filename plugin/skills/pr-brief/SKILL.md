@@ -161,7 +161,8 @@ You do not write the diagram's style. The tool does, and the gate rejects anythi
 For each flow:
 
 1. Save the flow, with the corrections, as a flow JSON file (`schema/pr-brief-flow.schema.json`; `shape`
-   output has this shape). Or skip the file: `"$PRB" diagram --report shape.json --flow-number N`.
+   output has this shape). Keep each node's `file`, `line`, `diffLine`: the box opens its function in the PR
+   diff. Or skip the file: `"$PRB" diagram --report shape.json --flow-number N`.
 2. **Mermaid** (the format is `mermaid`, or `auto` on GitHub and GitLab): do not run `diagram` and do not copy
    its output. Write one line under the heading, `{{diagram flow1.json}}`, and step 7 puts the chart there.
    Run `"$PRB" diagram --flow flow.json` yourself only to see an error: if it refuses the flow (too many
@@ -170,7 +171,6 @@ For each flow:
    You draw it: follow `diagram-ascii.md`, paste the skeleton and replace its placeholder line with the drawing.
    Count your boxes against the spec and trace each call from its first box to its second. The gate checks the
    boxes and the width. It cannot check the lines, so a wrong arrow is your mistake to catch.
-   Add `--host github|gitlab|azure-devops` to see what `auto` picks, or `--theme <name>` to override the theme.
 3. Under `### Flow N: Input 1 -> <what the flow does>`, put the placeholder (or the drawing), then the
    References table as `diagram-convention.md` says.
 
@@ -312,7 +312,7 @@ Then read `references/hook.md` for its one-time offer.
 **Then upgrade the links.** A new PR had no number when you wrote the body, so its files link to the branch.
 Now the PR exists. Take its number (from the URL `gh pr create` prints, or `pullRequestId` in the output of
 `az repos pr create`), assemble the same draft again with `--pr <n>`, and update the description. The diff always
-shows the latest commit, so the links stay right after more pushes:
+shows the latest commit, so the links, box links too, stay right after more pushes:
 
 ```bash
 "$PRB" assemble --body <draft.md> --branch <branch> --pr <n> > final.md

@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/gagoar/pr-brief/internal/body"
 )
 
 // diagramPlaceholder is a line that stands for the output of `pr-brief diagram --flow FILE`, or
@@ -58,6 +60,15 @@ func runAssemble(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 				dargs = append(dargs, flagName, v)
 			}
 		}
+		if *pr > 0 {
+			dargs = append(dargs, "--pr", strconv.Itoa(*pr))
+		}
+		if *branch != "" {
+			dargs = append(dargs, "--branch", *branch)
+		}
+		if *remote != "" {
+			dargs = append(dargs, "--remote", *remote)
+		}
 		var out, errb bytes.Buffer
 		if code := runDiagram(dargs, nil, &out, &errb); code != 0 {
 			fmt.Fprintf(stderr, "pr-brief assemble: flow %s: %s", file, errb.String())
@@ -94,7 +105,7 @@ func runAssemble(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fmt.Fprint(stderr, lerr.String())
 
 	if *noTickets {
-		fmt.Fprint(stdout, linked.String())
+		fmt.Fprint(stdout, body.Stamp(linked.String(), version))
 		return 0
 	}
 
@@ -115,6 +126,6 @@ func runAssemble(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return code
 	}
 	fmt.Fprint(stderr, terr.String())
-	fmt.Fprint(stdout, ticketed.String())
+	fmt.Fprint(stdout, body.Stamp(ticketed.String(), version))
 	return 0
 }

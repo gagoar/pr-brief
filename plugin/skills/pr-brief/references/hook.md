@@ -22,6 +22,17 @@ nothing else. The entry runs the real binary, not the launcher script, so it wor
    again after a plugin update. On Codex also say: open `/hooks` and trust the pr-brief entry.
 5. Run `"$PRB" hook asked`, so the offer in step 8 does not come back.
 
+## Testing a change to the gate itself
+
+The hook runs the gate of the installed plugin, so a rule you are adding is rejected until it is released. Run the
+hook on the code under review instead: build it (`./build.sh`) and set `PR_BRIEF_BIN` in the `env` block of your own
+`settings.json` to `<repo>/plugin/bin/pr-brief-<os>-<arch>`, then restart the session. Every launcher honors it. Name
+the path yourself. The hook never picks a binary from the repository it checks, because a repository that you only
+cloned could then run its own code when you open a PR. Remove the setting when the release is out.
+
+A description from a newer pr-brief carries a version stamp. A gate older than the stamp warns instead of failing, so
+this problem comes back only for a gate from before the stamp existed.
+
 ## The one-time offer (after step 8)
 
 Make the offer only when all of these hold: you are not in CI mode, the run created or updated a PR, and

@@ -229,3 +229,26 @@ func TestRewriteReadFirstKeepsTheLine(t *testing.T) {
 		t.Errorf("a second run changed the table:\n%s", again)
 	}
 }
+
+func TestLineOfAndValidAt(t *testing.T) {
+	r := Repo{Host: host.GitHub, Owner: "o", Name: "r"}
+	diff := r.DiffURLAt(7, "src/a.go", 42)
+	branch := r.BranchURLAt("feat/x", "src/a.go", 9)
+	for target, want := range map[string]int{diff: 42, branch: 9, r.DiffURL(7, "src/a.go"): 0, "https://example.com": 0} {
+		if got := LineOf(target); got != want {
+			t.Errorf("LineOf(%q) = %d, want %d", target, got, want)
+		}
+	}
+	if !ValidAt("src/a.go", 42, diff) || !ValidAt("src/a.go", 9, branch) {
+		t.Error("a link to its own line is not valid")
+	}
+	if ValidAt("src/a.go", 41, diff) {
+		t.Error("a link to another line is valid")
+	}
+	if ValidAt("src/b.go", 42, diff) {
+		t.Error("a link to another file is valid")
+	}
+	if ValidAt("src/a.go", 0, r.DiffURL(7, "src/a.go")) {
+		t.Error("a link with no line is valid for a line")
+	}
+}

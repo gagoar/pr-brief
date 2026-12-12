@@ -730,3 +730,27 @@ func TestNeedsAgents(t *testing.T) {
 		}
 	}
 }
+
+func TestDiffLineIsOneTheDiffShows(t *testing.T) {
+	cases := []struct {
+		name       string
+		hunks      []Hunk
+		start, end int
+		want       int
+	}{
+		{"all of it is new", []Hunk{{NewStart: 10, NewCount: 30}}, 12, 38, 12},
+		{"the start is inside the three lines of context", []Hunk{{NewStart: 15, NewCount: 1}}, 12, 80, 12},
+		{"edited deep inside a big function", []Hunk{{NewStart: 60, NewCount: 2}}, 12, 80, 60},
+		{"the first change inside wins", []Hunk{{NewStart: 40, NewCount: 1}, {NewStart: 60, NewCount: 1}}, 12, 80, 40},
+		{"a hunk before the function", []Hunk{{NewStart: 1, NewCount: 2}}, 12, 80, 0},
+		{"a deletion has no new lines", []Hunk{{NewStart: 30, NewCount: 0}}, 12, 80, 30},
+		{"no hunks", nil, 12, 80, 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := diffLine(c.hunks, c.start, c.end); got != c.want {
+				t.Errorf("diffLine = %d, want %d", got, c.want)
+			}
+		})
+	}
+}

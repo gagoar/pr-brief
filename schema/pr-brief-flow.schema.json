@@ -68,6 +68,21 @@
           "riskScore": {
             "type": "integer",
             "minimum": 0
+          },
+          "file": {
+            "type": "string",
+            "description": "Where the function is defined, relative to the repository root. A box with a file and a line opens it.",
+            "pattern": "^[^/\\\\\"\\s][^\\\\\"\\s]*$"
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The first line of the function in the new file."
+          },
+          "diffLine": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "A line of the function that the PR diff shows. For an added or modified function the box opens this line. Copy it from the shape report."
           }
         }
       }
