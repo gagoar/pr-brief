@@ -25,6 +25,18 @@ jobs:
         run: |
           if grep -q '^require' go.mod; then echo "go.mod must have no requires" >&2; exit 1; fi
 
+  # A version bump releases. It must carry a change that users get: not only docs, the README,
+  # workflows or tests. Those need no release, because the site deploys from main.
+  release-content:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: A bump needs a shipped change
+        run: ./build.sh release-check "origin/${{ github.base_ref }}"
+
   # The binaries are not in git: the release workflow builds them. This job proves that every
   # target still compiles, so a release cannot fail on a build error.
   build-all-targets:
