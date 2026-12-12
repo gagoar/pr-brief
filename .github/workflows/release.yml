@@ -54,6 +54,10 @@ jobs:
           ref: ${{ inputs.ref || github.sha }}
           fetch-depth: 0
 
+      - name: Something must ship
+        if: ${{ github.event_name == 'push' }}
+        run: ./build.sh release-check --require HEAD^
+
       - name: Version
         id: version
         env:

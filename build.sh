@@ -11,7 +11,39 @@ mkdir -p "$bin"
 
 # ./build.sh gallery   redraw docs/gallery/ from the tool (needs node and network once, for mermaid-cli)
 # ./build.sh assets    redraw docs/assets/*.png from docs/assets/*.html (needs Chrome)
+# ./build.sh release-check [--require] [BASE]
+#                      list what a release would ship: the files that changed between the newest
+#                      v* tag and BASE (default HEAD), without tests and without the version itself.
+#                      A bump must ship something. With --require the command fails when the list is
+#                      empty. Without it, the command fails only when HEAD changes the version and
+#                      the list is empty, so CI can run it on every pull request.
 case "${1:-}" in
+  release-check)
+    shift
+    require=0
+    if [ "${1:-}" = "--require" ]; then require=1; shift; fi
+    base="${1:-HEAD}"
+    last="$(git describe --tags --abbrev=0 --match 'v*' "$base" 2>/dev/null || true)"
+    if [ -z "$last" ]; then echo "release-check: no v* tag before $base (fetch the tags)" >&2; exit 1; fi
+    # What a user gets: the skill and agents, the launcher, the CLI and its packages, the schemas,
+    # the action. Docs pages, the README, workflows, tests and AGENTS.md reach users without a release.
+    shipped="$(git diff --name-only "$last" "$base" -- \
+        plugin/skills plugin/agents plugin/bin/pr-brief cmd internal schema action.yml examples go.mod .go-version \
+      | grep -v '_test\.go$' | grep -v '/testdata/' || true)"
+    version_at() { git show "$1:plugin/.claude-plugin/plugin.json" 2>/dev/null | sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' | head -1; }
+    bumping=0
+    if [ "$base" != HEAD ] && [ "$(version_at "$base")" != "$(version_at HEAD)" ]; then bumping=1; fi
+    if [ -n "$shipped" ]; then
+      echo "a release would ship, since $last:"; echo "$shipped" | sed 's/^/  /'
+      exit 0
+    fi
+    echo "release-check: nothing has changed for users since $last (only docs, README, workflows, tests or AGENTS.md)." >&2
+    if [ "$require" = 1 ] || [ "$bumping" = 1 ]; then
+      echo "Do not bump the version for that. The pages on docs/ deploy from main when a PR merges." >&2
+      exit 1
+    fi
+    exit 0
+    ;;
   gallery)
     prb="$here/plugin/bin/pr-brief"
     dir="$here/docs/gallery"
