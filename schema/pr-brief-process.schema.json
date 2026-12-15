@@ -1,0 +1,185 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/gagoar/pr-brief/main/schema/pr-brief-process.schema.json",
+  "title": "pr-brief process",
+  "description": "The whole process a pull request changes, as it was and as it is, for the Before and after view. `pr-brief diagram --process` renders it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "before",
+    "after"
+  ],
+  "properties": {
+    "version": {
+      "enum": [
+        1
+      ]
+    },
+    "before": {
+      "description": "The process before the change.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nodes",
+        "edges"
+      ],
+      "properties": {
+        "nodes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 9,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^B\\d+$"
+              },
+              "label": {
+                "description": "What the step does, 28 characters at most. No parentheses, angle brackets, quotes, # or backslash. Put the detail in the table row under the diagram.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 28
+              },
+              "kind": {
+                "description": "step is a box, start and end are stadiums, decision is a diamond.",
+                "enum": [
+                  "step",
+                  "start",
+                  "decision",
+                  "end"
+                ],
+                "default": "step"
+              },
+              "status": {
+                "description": "context is a step that did not change.",
+                "enum": [
+                  "context",
+                  "modified",
+                  "removed"
+                ],
+                "default": "context"
+              }
+            }
+          }
+        },
+        "edges": {
+          "type": "array",
+          "maxItems": 14,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "from",
+              "to"
+            ],
+            "properties": {
+              "from": {
+                "type": "string",
+                "pattern": "^B\\d+$"
+              },
+              "to": {
+                "type": "string",
+                "pattern": "^B\\d+$"
+              },
+              "label": {
+                "description": "The answer of a decision, such as yes or no. 12 characters at most.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 12
+              }
+            }
+          }
+        }
+      }
+    },
+    "after": {
+      "description": "The process after the change.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nodes",
+        "edges"
+      ],
+      "properties": {
+        "nodes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 9,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^A\\d+$"
+              },
+              "label": {
+                "description": "What the step does, 28 characters at most. No parentheses, angle brackets, quotes, # or backslash. Put the detail in the table row under the diagram.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 28
+              },
+              "kind": {
+                "description": "step is a box, start and end are stadiums, decision is a diamond.",
+                "enum": [
+                  "step",
+                  "start",
+                  "decision",
+                  "end"
+                ],
+                "default": "step"
+              },
+              "status": {
+                "description": "context is a step that did not change.",
+                "enum": [
+                  "context",
+                  "modified",
+                  "added"
+                ],
+                "default": "context"
+              }
+            }
+          }
+        },
+        "edges": {
+          "type": "array",
+          "maxItems": 14,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "from",
+              "to"
+            ],
+            "properties": {
+              "from": {
+                "type": "string",
+                "pattern": "^A\\d+$"
+              },
+              "to": {
+                "type": "string",
+                "pattern": "^A\\d+$"
+              },
+              "label": {
+                "description": "The answer of a decision, such as yes or no. 12 characters at most.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 12
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -274,3 +274,40 @@ func TestNeverPassesTheLimit(t *testing.T) {
 		t.Errorf("with no room the fold is left out, got %q", out)
 	}
 }
+
+func TestTrailingKeepsWhatAPersonWroteAfterTheEndMarker(t *testing.T) {
+	desc := "<!-- pr-brief:begin v1 style=ste -->\n## Brief\nx.\n<!-- pr-brief:end -->\n\n## Measurement\nA table.\n\n## Permissions\nNone change.\n"
+	want := "## Measurement\nA table.\n\n## Permissions\nNone change."
+	if got := Trailing(desc); got != want {
+		t.Errorf("Trailing = %q", got)
+	}
+	// The fold and the previous block are pr-brief's own, not the person's.
+	withFold := Assemble("<!-- pr-brief:begin v1 style=ste -->\n## Brief\nx.\n<!-- pr-brief:end -->\n", "old text", true, "fold", time.Unix(0, 0), "", 10000)
+	if got := Trailing(withFold); got != "" {
+		t.Errorf("a fold is not trailing text: %q", got)
+	}
+	withPrev := Assemble("<!-- pr-brief:begin v1 style=ste -->\n## Brief\nx.\n<!-- pr-brief:end -->\n", "old text", true, "comment", time.Unix(0, 0), "", 10000)
+	if got := Trailing(WithTrailing(withPrev, want)); got != want {
+		t.Errorf("a previous block must not leak into the trailing text: %q", got)
+	}
+	if Trailing("just a description") != "" || Trailing("<!-- pr-brief:begin v1 style=ste -->\nno end") != "" {
+		t.Error("a body with no block has no trailing text")
+	}
+}
+
+func TestWithTrailingSitsBetweenTheBlockAndTheFold(t *testing.T) {
+	block := "<!-- pr-brief:begin v1 style=ste -->\n## Brief\nx.\n<!-- pr-brief:end -->\n"
+	withFold := Assemble(block, "old text", true, "fold", time.Unix(0, 0), "", 10000)
+	got := WithTrailing(withFold, "## Measurement\nA table.")
+	i, j, k := strings.Index(got, "pr-brief:end"), strings.Index(got, "## Measurement"), strings.Index(got, "<details>")
+	if !(i < j && j < k) {
+		t.Errorf("order is wrong:\n%s", got)
+	}
+	// And it is stable: reading it back finds the same text, so a second run changes nothing.
+	if Trailing(got) != "## Measurement\nA table." {
+		t.Errorf("Trailing(got) = %q", Trailing(got))
+	}
+	if WithTrailing("no block", "x") != "no block" || WithTrailing(withFold, " \n") != withFold {
+		t.Error("no block or no text must change nothing")
+	}
+}

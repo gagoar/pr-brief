@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/gagoar/pr-brief/main/schema/pr-brief.schema.json",
   "title": "pr-brief configuration",
-  "description": "The only five settings. Everything else is a fixed convention.",
+  "description": "The only six settings. Everything else is a fixed convention.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -80,6 +80,39 @@
             "ascii"
           ],
           "default": "auto"
+        },
+        "layout": {
+          "description": "What the Change map holds. big-picture starts with the whole process, before and after, and folds the code flows under it. code-first starts with the code flows and has no process view. custom lets diagram.parts choose each part.",
+          "enum": [
+            "big-picture",
+            "code-first",
+            "custom"
+          ],
+          "default": "big-picture"
+        },
+        "parts": {
+          "description": "Which parts the Change map holds. Needs diagram.layout custom. A part you leave out starts from big-picture. Both off is not allowed.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "process": {
+              "description": "The Before and after view of the whole process.",
+              "enum": [
+                "on",
+                "off"
+              ],
+              "default": "on"
+            },
+            "flows": {
+              "description": "The Input, Functions and Output diagrams. folded puts them in a collapsed drop-down.",
+              "enum": [
+                "visible",
+                "folded",
+                "off"
+              ],
+              "default": "folded"
+            }
+          }
         }
       }
     }

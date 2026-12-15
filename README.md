@@ -79,7 +79,7 @@ The CI rewrite job still uses the Claude Code GitHub Action. The gate and the CL
 ## What you get
 
 1. **Brief.** One paragraph. What the system does differently now, and the effect. No file names.
-2. **Change map.** One Input → Functions → Output diagram for each flow, drawn by the tool in a theme. The Input and Output boxes show the word and a number (`Input 1`, `Output 1`); a References table explains them, so the diagram stays small. Function boxes show names only, with no parentheses. A Legend line directly under the diagram names every colour it uses, in one row. On GitHub, each Functions box is a link: click it to open its function, in the PR diff for a changed function and on the branch for an unchanged one. The link follows the PR, never a commit. Azure DevOps and GitLab diagrams have no links.
+2. **Change map.** First a **Before and after** view of the whole process the PR changes (a pipeline, a job, a request path), then, in a collapsed block under it, one Input → Functions → Output diagram for each flow. [Before and after](#before-and-after) says more, and how to turn it off. Each flow is drawn by the tool in a theme. The Input and Output boxes show the word and a number (`Input 1`, `Output 1`); a References table explains them, so the diagram stays small. Function boxes show names only, with no parentheses. A Legend line directly under the diagram names every colour it uses, in one row. On GitHub, each Functions box is a link: click it to open its function, in the PR diff for a changed function and on the branch for an unchanged one. The link follows the PR, never a commit. Azure DevOps and GitLab diagrams have no links.
 3. **Review guide.** What changed, a ranked table of the files that carry logic and risk, and where to start reading. Each file in that table is a link to its diff in the PR, at the changed block on GitHub. A `Size` line says how many of the changed files are tests, so a long file list does not look worse than it is.
 
 A rewrite never loses a **Jira or Linear ticket**. `/pr-brief improve` reads every ticket in the old description (links, bare keys such as `ABC-123`, and words such as `Closes ENG-45`) and in the branch name, and keeps them in a `**Tickets:**` line above the markers. It refuses to write if one would be lost. For a new PR, `pr-brief tickets` does the same from the branch name. The gate warns when a ticket in the branch name is missing from the description. What counts as a ticket is the `tickets.pattern` setting. The default is a guess at keys such as `ABC-123`. It can match a word such as `lodash-4`, so name your projects: `pr-brief config set tickets.pattern "(PAY|OPS|ENG)-[0-9]+" --scope repo`. The pattern may also match Azure DevOps work items (`AB#[0-9]+`) or GitHub issues (`#[0-9]+`).
@@ -376,9 +376,102 @@ The drawing below is the same flow as the Mermaid chart above. The block is abou
 
 GitLab is supported for the hook (`glab mr create|update`, and MCP tools named `create_merge_request` or `update_merge_request`) and for the gate (`pr-brief gate --host gitlab`). GitLab draws fenced Mermaid in merge request descriptions. There is no GitLab CI file yet: `pr-brief init --workflow` refuses a GitLab repo, so run the gate in a job yourself. Wherever this page says pull request, GitLab says merge request.
 
+## Before and after
+
+A flow shows how the changed code connects. It does not show what the whole process did before and does now. The **Before and after** view does: one chart with two panes, the same process drawn as it was and as it is. Green steps are new, amber steps changed, a dashed red step is gone, grey steps did not change. A table under it, `Step | Before | After`, holds the detail that a 28-character box label cannot.
+
+```mermaid
+%%{init: {"theme":"base","flowchart":{"curve":"step","nodeSpacing":28,"rankSpacing":48,"diagramPadding":40},"themeVariables":{"darkMode":true,"background":"#0d1117","fontFamily":"Inter, Helvetica, Arial","fontSize":"13px","dropShadow":"none","primaryColor":"#14181e","primaryTextColor":"#e6edf3","primaryBorderColor":"#383d43","nodeTextColor":"#e6edf3","textColor":"#e6edf3","mainBkg":"#14181e","nodeBorder":"#383d43","lineColor":"#3d444d","clusterBkg":"#0d1117","clusterBorder":"#383d43","titleColor":"#9198a1","edgeLabelBackground":"#0d1117"}}}%%
+graph LR
+  subgraph BEFORE["Before"]
+    direction TB
+    B1(["Admin submits invite"]):::context
+    B2{"Email already known?"}:::context
+    B3["Show an error"]:::context
+    B4["Build a plain invite link"]:::removed
+    B5["Store the link"]:::modified
+    B6["Link never expires"]:::modified
+    B7["Mail the link"]:::modified
+  end
+  subgraph AFTER["After"]
+    direction TB
+    A1(["Admin submits invite"]):::context
+    A2{"Email already known?"}:::context
+    A3["Show an error"]:::context
+    A4["Make a one-time code"]:::added
+    A5["Store code with expiry"]:::modified
+    A6["Mail the code"]:::modified
+    A7["Emit InviteCreated event"]:::added
+    A8["Log the invite"]:::added
+  end
+  B1 --> B2
+  B2 -->|yes| B3
+  B2 -.->|no| B4
+  B4 -.-> B5
+  B5 --> B6
+  B6 --> B7
+  A1 --> A2
+  A2 -->|yes| A3
+  A2 ==>|no| A4
+  A4 ==> A5
+  A5 --> A6
+  A6 ==> A7
+  A6 ==> A8
+  BEFORE ~~~ AFTER
+  classDef default fill:#14181e,stroke:#383d43,stroke-width:0.75px,color:#e6edf3,font-weight:500
+  classDef added fill:#12221d,stroke:#3fb950,stroke-width:1px,color:#e6edf3,font-weight:500
+  classDef modified fill:#211f18,stroke:#d29922,stroke-width:1px,color:#e6edf3,font-weight:500
+  classDef removed fill:#24171c,stroke:#f85149,stroke-width:1px,stroke-dasharray:4 4,color:#e6edf3,font-weight:500
+  classDef context fill:#14181e,stroke:#383d43,stroke-width:0.75px,color:#9198a1,font-weight:500
+  classDef risk fill:#14181e,stroke:#f85149,stroke-width:2px,color:#e6edf3,font-weight:500
+  classDef riskadded fill:#12221d,stroke:#f85149,stroke-width:2px,color:#e6edf3,font-weight:500
+  classDef zone fill:#0d1117,stroke:#383d43,stroke-width:1px,color:#9198a1,font-weight:600,font-size:12px
+  class BEFORE,AFTER zone
+  linkStyle 0,1,4,5,6,7,10 stroke:#3d444d,stroke-width:1px
+  linkStyle 8,9,11,12 stroke:#3d444d,stroke-width:2px
+  linkStyle 2,3 stroke:#3d444d,stroke-width:1px,stroke-dasharray:4 4
+```
+**Legend:** 🟩 added · 🟧 modified · 🟥 removed (dashed) · ⬜ unchanged context
+
+The model reads the pipeline, workflow or request path that the PR changes and writes a small process file ([schema](schema/pr-brief-process.schema.json)). The tool draws the chart from it with `pr-brief diagram --process`, in the same theme as the flows. A hidden `<!-- pr-brief:process ... -->` comment above the chart holds the process. The gate reads it, draws the chart again and compares the text, so a hand-edited colour or label fails. For plain text, the gate checks that the boxes equal the comment. It does not check the lines.
+
+A description with the view puts the flows in a collapsed block under it, so the page opens on the whole picture:
+
+```
+## Change map
+### Before and after
+<chart, Legend, and the Step | Before | After table>
+
+<details>
+<summary>Flows (2): the changed code behind each step</summary>
+
+### Flow 1: ...
+### Flow 2: ...
+
+</details>
+
+## Review guide
+```
+
+The layout is a setting, `diagram.layout`:
+
+- `big-picture` (the default): the Before and after view first, the flows folded under it. Pick it when reviewers think in the steps of a pipeline or a request first.
+- `code-first`: the flows first and visible, with no process view. This is how a description looked before the layout existed. Pick it when you want the old look.
+- `custom`: you choose each part. `diagram.parts.process` is `on` or `off`. `diagram.parts.flows` is `visible`, `folded` or `off`. Both off is refused.
+
+```
+pr-brief config set diagram.layout code-first --scope repo
+pr-brief config set diagram.layout custom --scope repo
+pr-brief config set diagram.parts.flows visible --scope repo
+```
+
+The begin marker records the two parts (`process=on flows=folded`), so a description written before the layout existed still passes the gate. When a config sets the layout, the gate holds new descriptions to it. An older pr-brief does not know the two parts in the marker and reports the markers as broken, so upgrade the plugin and the CI check together. A PR that changes no process of three steps or more gets no view, and under `big-picture` it keeps the flows visible. A small or config-only PR has no diagram at all, so it has neither part. Azure DevOps may not collapse `<details>` in a PR description, so look at the PR there.
+
+`/pr-brief improve` keeps what a person wrote after the end marker, such as a Measurement or a Permissions section, between the new block and the folded earlier description.
+
 ## Convention over configuration
 
-There are **five settings**. Everything else is fixed on purpose: the three parts of a description, at most 9 nodes and 3 diagrams, a gate that is always on. Fixed rules mean every PR reads the same, the gate can be exact, and nobody debates node limits. The [convention page](https://gagoar.github.io/pr-brief/convention.html) lists every rule, what you get in return, and what it costs.
+There are **six settings**. Everything else is fixed on purpose: the three parts of a description, at most 9 nodes and 3 diagrams, a gate that is always on. Fixed rules mean every PR reads the same, the gate can be exact, and nobody debates node limits. The [convention page](https://gagoar.github.io/pr-brief/convention.html) lists every rule, what you get in return, and what it costs.
 
 ```json
 {
@@ -386,7 +479,7 @@ There are **five settings**. Everything else is fixed on purpose: the three part
   "version": 1,
   "style": "ste+iceberg",
   "improve": { "previous": "fold" },
-  "diagram": { "theme": "github-dark", "format": "auto" },
+  "diagram": { "theme": "github-dark", "format": "auto", "layout": "big-picture" },
   "tickets": { "pattern": "(PAY|OPS|ENG)-[0-9]+" }
 }
 ```
@@ -397,6 +490,9 @@ There are **five settings**. Everything else is fixed on purpose: the three part
 | `improve.previous` | `fold` keeps an earlier description that pr-brief did not write in a collapsed section under the new one, `comment` hides it in the PR, `drop` replaces it | `fold` |
 | `diagram.theme` | `github-dark`, `github-light`, `dracula`, `alucard`, or a path to a theme file | `github-dark` |
 | `diagram.format` | `auto` follows the host, `mermaid`, `ascii` | `auto` |
+| `diagram.layout` | `big-picture` puts the [Before and after](#before-and-after) view first and folds the flows under it, `code-first` shows the flows first, as before, `custom` uses the two keys below | `big-picture` |
+| `diagram.parts.process` | Only with `diagram.layout` `custom`. `on` or `off`: the Before and after view | `on` |
+| `diagram.parts.flows` | Only with `diagram.layout` `custom`. `visible`, `folded` or `off`: the flow diagrams. Both parts off is refused | `folded` |
 | `tickets.pattern` | A regular expression for a ticket key, such as `(PAY\|OPS)-[0-9]+` or `AB#[0-9]+`. It decides what `improve` keeps and what the gate warns about. Jira and Linear links are always read | A guess at `ABC-123` style keys |
 
 **Standardize a team** with one file at the repo root. It wins over personal settings, and CI reads it from the base branch:
@@ -417,6 +513,7 @@ It checks the text between the markers, and the total length. It lists every fin
 |---|---|
 | `length` | At most 65,536 characters on GitHub, 4,000 on Azure DevOps |
 | `skip`, `markers`, `previous` | The skip line has a reason. The begin and end markers are present, in order, with a style and a theme. The earlier-description block (fold or hidden) is well formed |
+| `layout` | The begin marker's `process=` and `flows=` match the Change map: the Before and after view first and once, drawn from its hidden comment, with its Legend and its `Step \| Before \| After` table; the flows in one collapsed block that closes before the Review guide, or visible, or absent. A config's `diagram.layout` must match the marker |
 | `sections`, `brief` | The three sections, in order. One paragraph of at most 5 sentences |
 | `diagram`, `style` | One diagram per flow, at most 3, inside the limits. The chart and its colours equal what the theme requires, to the character. The Legend line sits directly under it. A Functions box may carry one link, the line the tool writes, and the gate checks it leads to the file and line in its tooltip |
 | `references` | Every `Input n` and `Output n` has a row, and no row is unused |
@@ -493,6 +590,7 @@ The hook receives every Bash command and every PR tool call that Claude Code is 
 ## Limits
 
 - `pr-brief shape` is regex-based, not a compiler. It finds functions in Go, C#, Java, TypeScript, JavaScript and Python, and reads Terraform, Bicep and GitHub workflow files. It skips a call when two functions could match. A reader agent checks each draft, but read the diagram before you trust it.
+- The Before and after chart is parse-checked and rendered with mermaid-cli 11.12 only. It is **not yet checked on GitHub** (Mermaid 11.17.2): look at the first one in a draft PR.
 - The diagram styles are checked on GitHub (Mermaid 11.17.2, light and dark). **Azure DevOps and GitLab are not verified** for the init line, the invisible layout links or per-edge styling. The ASCII form has no such dependency, and was not yet checked in a live Azure DevOps or GitLab description either: look at the first one before you rely on it.
 - The `glab` flags the hook reads (`--description`, `-d`, `--description-file`, `--fill`, `--template`, `--web`) come from GitLab's CLI documentation. The hook is not tested against a live GitLab.
 - The GitHub Action does not run in Azure Pipelines. `pr-brief init --workflow --host azure-devops` writes a pipeline that runs `pr-brief gate --stdin`. **That pipeline is not tested against a live Azure DevOps organisation yet.** The 4,000-character limit is the documented Azure DevOps value; check it against your organisation.

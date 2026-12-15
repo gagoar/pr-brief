@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "before": {
+    "nodes": [
+      { "id": "B1", "label": "Admin submits invite", "kind": "start" },
+      { "id": "B2", "label": "Email already known?", "kind": "decision" },
+      { "id": "B3", "label": "Show an error" },
+      { "id": "B4", "label": "Build a plain invite link", "status": "removed" },
+      { "id": "B5", "label": "Store the link", "status": "modified" },
+      { "id": "B6", "label": "Link never expires", "status": "modified" },
+      { "id": "B7", "label": "Mail the link", "status": "modified" }
+    ],
+    "edges": [
+      { "from": "B1", "to": "B2" },
+      { "from": "B2", "to": "B3", "label": "yes" },
+      { "from": "B2", "to": "B4", "label": "no" },
+      { "from": "B4", "to": "B5" },
+      { "from": "B5", "to": "B6" },
+      { "from": "B6", "to": "B7" }
+    ]
+  },
+  "after": {
+    "nodes": [
+      { "id": "A1", "label": "Admin submits invite", "kind": "start" },
+      { "id": "A2", "label": "Email already known?", "kind": "decision" },
+      { "id": "A3", "label": "Show an error" },
+      { "id": "A4", "label": "Make a one-time code", "status": "added" },
+      { "id": "A5", "label": "Store code with expiry", "status": "modified" },
+      { "id": "A6", "label": "Mail the code", "status": "modified" },
+      { "id": "A7", "label": "Emit InviteCreated event", "status": "added" },
+      { "id": "A8", "label": "Log the invite", "status": "added" }
+    ],
+    "edges": [
+      { "from": "A1", "to": "A2" },
+      { "from": "A2", "to": "A3", "label": "yes" },
+      { "from": "A2", "to": "A4", "label": "no" },
+      { "from": "A4", "to": "A5" },
+      { "from": "A5", "to": "A6" },
+      { "from": "A6", "to": "A7" },
+      { "from": "A6", "to": "A8" }
+    ]
+  }
+}

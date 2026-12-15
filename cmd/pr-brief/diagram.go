@@ -60,6 +60,7 @@ func runDiagram(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("diagram", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	flowFile := fs.String("flow", "", "a flow JSON file, or - for stdin (see schema/pr-brief-flow.schema.json)")
+	processFile := fs.String("process", "", "a process JSON file for the Before and after view, or - for stdin (see schema/pr-brief-process.schema.json)")
 	report := fs.String("report", "", "a `pr-brief shape` report; use with --flow-number")
 	number := fs.Int("flow-number", 1, "which flow of the report to draw (1-based)")
 	themeFlag := fs.String("theme", "", "a built-in theme name or a theme JSON file (default: from the config)")
@@ -71,6 +72,13 @@ func runDiagram(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	remote := fs.String("remote", "", "the repository URL (default: the origin remote)")
 	if err := fs.Parse(args); err != nil {
 		return 2
+	}
+	if *processFile != "" {
+		if *flowFile != "" || *report != "" {
+			fmt.Fprintln(stderr, "pr-brief diagram: --process draws the Before and after view; give it without --flow or --report")
+			return 2
+		}
+		return runProcessDiagram(*processFile, *themeFlag, *formatFlag, *hostFlag, *raw, stdin, stdout, stderr)
 	}
 	var flow diagram.Flow
 	switch {
@@ -142,6 +150,62 @@ func runDiagram(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		if l := diagram.FlowLegend(flow); l != "" {
 			fmt.Fprintf(stdout, "%s\n\n", l)
 		}
+	}
+	return 0
+}
+
+// runProcessDiagram draws the Before and after view. Both formats start with the hidden
+// process comment: the gate reads it, draws the view again and compares. Mermaid prints the
+// chart, the Legend and a blank line. Plain text prints a skeleton for the model to draw into,
+// and the spec on stderr.
+func runProcessDiagram(file, themeFlag, formatFlag, hostFlag string, raw bool, stdin io.Reader, stdout, stderr io.Writer) int {
+	text, err := readInput(file, stdin)
+	var proc diagram.Process
+	if err == nil {
+		proc, err = diagram.ParseProcess([]byte(text))
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, "pr-brief diagram:", err)
+		return 1
+	}
+	cwd, _ := os.Getwd()
+	format, formatSource, err := resolveFormat(formatFlag, hostFlag, cwd)
+	if err != nil {
+		fmt.Fprintln(stderr, "pr-brief diagram:", err)
+		return 1
+	}
+	if format == convention.FormatASCII {
+		fmt.Fprintf(stderr, "format: ascii (%s)\n", formatSource)
+		spec := diagram.ProcessSpec(proc)
+		if raw {
+			fmt.Fprint(stdout, spec)
+			return 0
+		}
+		fmt.Fprint(stderr, "\n"+spec+"\n")
+		fmt.Fprintf(stdout, "%s\n```%s\n%s\n```\n", diagram.ProcessComment(proc), convention.ASCIIFence, diagram.Placeholder)
+		if l := diagram.ProcessASCIILegend(proc); l != "" {
+			fmt.Fprintf(stdout, "%s\n\n", l)
+		}
+		return 0
+	}
+	th, source, err := resolveTheme(themeFlag, cwd)
+	if err != nil {
+		fmt.Fprintln(stderr, "pr-brief diagram:", err)
+		return 1
+	}
+	src, err := diagram.RenderProcess(proc, th)
+	if err != nil {
+		fmt.Fprintln(stderr, "pr-brief diagram:", err)
+		return 1
+	}
+	fmt.Fprintf(stderr, "format: mermaid (%s)\ntheme: %s (%s)\n", formatSource, th.ID(), source)
+	if raw {
+		fmt.Fprintln(stdout, src)
+		return 0
+	}
+	fmt.Fprintf(stdout, "%s\n```mermaid\n%s\n```\n", diagram.ProcessComment(proc), src)
+	if l := diagram.ProcessLegend(proc); l != "" {
+		fmt.Fprintf(stdout, "%s\n\n", l)
 	}
 	return 0
 }

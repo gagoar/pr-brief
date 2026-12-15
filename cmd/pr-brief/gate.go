@@ -88,6 +88,25 @@ func formatFor(cwd string, ci bool) (string, error) {
 	return r.Format, nil
 }
 
+// partsFor returns the layouts of the Change map the gate allows, or nil when no config set
+// diagram.layout. A preset allows its own parts. big-picture also allows the layout of
+// code-first, which is the fallback for a PR with no process of three steps or more: the gate
+// cannot tell whether a PR has one. custom allows exactly the parts it names.
+func partsFor(cwd string, ci bool) ([]gate.Parts, error) {
+	r, err := config.Resolve(config.Options{RepoPath: config.RepoPath(cwd), UserPath: config.UserPath(), CI: ci, Workflow: workflowConfig(ci)})
+	if err != nil {
+		return nil, err
+	}
+	if r.LayoutSource == config.SourceDefault {
+		return nil, nil
+	}
+	allowed := []gate.Parts{{Process: r.Process, Flows: r.Flows}}
+	if r.Layout == convention.LayoutBigPicture {
+		allowed = append(allowed, gate.Parts{Process: convention.ProcessOff, Flows: convention.FlowsVisible})
+	}
+	return allowed, nil
+}
+
 func runGate(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("gate", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -155,7 +174,12 @@ func runGate(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "pr-brief gate:", err)
 			return 2
 		}
-		res := gate.Check(text, gate.Options{Version: version, Style: st, Theme: th, Format: fm, Lint: steHard, Host: h, Branch: branch, Tickets: find})
+		parts, err := partsFor(cwd, inPipeline)
+		if err != nil {
+			fmt.Fprintln(stderr, "pr-brief gate:", err)
+			return 2
+		}
+		res := gate.Check(text, gate.Options{Version: version, Style: st, Theme: th, Format: fm, Parts: parts, Lint: steHard, Host: h, Branch: branch, Tickets: find})
 		if *probe {
 			written, why := gate.Probe(text, res)
 			emitProbe(stdout, written, why)
@@ -242,8 +266,12 @@ func gateHook(stdin io.Reader, stdout, stderr io.Writer) int {
 		if err != nil {
 			fmt.Fprintln(stderr, "pr-brief: bad config:", err)
 		}
+		parts, err := partsFor(cwd, false)
+		if err != nil {
+			fmt.Fprintln(stderr, "pr-brief: bad config:", err)
+		}
 		find, _ := ticketFinder(cwd, false)
-		return gate.Options{Version: version, Style: st, Theme: th, Format: fm, Lint: steHard, Host: host.FromGit(cwd), Branch: branchOrCurrent("", cwd), Tickets: find}
+		return gate.Options{Version: version, Style: st, Theme: th, Format: fm, Parts: parts, Lint: steHard, Host: host.FromGit(cwd), Branch: branchOrCurrent("", cwd), Tickets: find}
 	})
 	if reason != "" {
 		fmt.Fprintln(stdout, string(gate.DenyJSON(reason)))
@@ -335,8 +363,13 @@ func gateCI(stdout, stderr io.Writer, probe bool) int {
 		fmt.Fprintln(stderr, "pr-brief gate --ci:", err)
 		return 2
 	}
+	parts, err := partsFor(ws, true)
+	if err != nil {
+		fmt.Fprintln(stderr, "pr-brief gate --ci:", err)
+		return 2
+	}
 	find, _ := ticketFinder(ws, true)
-	res := gate.Check(text, gate.Options{Version: version, Style: st, Theme: th, Format: fm, Lint: steHard, Host: host.GitHub, Branch: ev.PullRequest.Head.Ref, Tickets: find})
+	res := gate.Check(text, gate.Options{Version: version, Style: st, Theme: th, Format: fm, Parts: parts, Lint: steHard, Host: host.GitHub, Branch: ev.PullRequest.Head.Ref, Tickets: find})
 	if probe {
 		written, why := gate.Probe(text, res)
 		emitProbe(stdout, written, why)
