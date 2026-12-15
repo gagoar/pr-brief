@@ -211,9 +211,13 @@ func Cells(drawing string) []string {
 
 // CellProblems compares the boxes of a drawing with the boxes the flow needs. It names each box
 // that is missing and each box that should not be there.
-func CellProblems(f Flow, cells []string) []string {
+func CellProblems(f Flow, cells []string) []string { return cellDiff(boxTexts(f), cells, "flow") }
+
+// cellDiff names each box of wantTexts that cells lacks, and each box of cells that wantTexts
+// lacks. noun is "flow" or "process", for the message.
+func cellDiff(wantTexts, cells []string, noun string) []string {
 	want := map[string]int{}
-	for _, t := range boxTexts(f) {
+	for _, t := range wantTexts {
 		want[t]++
 	}
 	have := map[string]int{}
@@ -238,7 +242,7 @@ func CellProblems(f Flow, cells []string) []string {
 		out = append(out, "no box with the text "+quoteList(missing))
 	}
 	if len(extra) > 0 {
-		out = append(out, "a box that is not in the flow: "+quoteList(extra))
+		out = append(out, "a box that is not in the "+noun+": "+quoteList(extra))
 	}
 	return out
 }

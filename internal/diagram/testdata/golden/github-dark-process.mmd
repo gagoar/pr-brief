@@ -1,0 +1,49 @@
+%%{init: {"theme":"base","flowchart":{"curve":"step","nodeSpacing":28,"rankSpacing":48,"diagramPadding":40},"themeVariables":{"darkMode":true,"background":"#0d1117","fontFamily":"Inter, Helvetica, Arial","fontSize":"13px","dropShadow":"none","primaryColor":"#14181e","primaryTextColor":"#e6edf3","primaryBorderColor":"#383d43","nodeTextColor":"#e6edf3","textColor":"#e6edf3","mainBkg":"#14181e","nodeBorder":"#383d43","lineColor":"#3d444d","clusterBkg":"#0d1117","clusterBorder":"#383d43","titleColor":"#9198a1","edgeLabelBackground":"#0d1117"}}}%%
+graph LR
+  subgraph BEFORE["Before"]
+    direction TB
+    B1(["Admin submits invite"]):::context
+    B2{"Email already known?"}:::context
+    B3["Show an error"]:::context
+    B4["Build a plain invite link"]:::removed
+    B5["Store the link"]:::modified
+    B6["Link never expires"]:::modified
+    B7["Mail the link"]:::modified
+  end
+  subgraph AFTER["After"]
+    direction TB
+    A1(["Admin submits invite"]):::context
+    A2{"Email already known?"}:::context
+    A3["Show an error"]:::context
+    A4["Make a one-time code"]:::added
+    A5["Store code with expiry"]:::modified
+    A6["Mail the code"]:::modified
+    A7["Emit InviteCreated event"]:::added
+    A8["Log the invite"]:::added
+  end
+  B1 --> B2
+  B2 -->|yes| B3
+  B2 -.->|no| B4
+  B4 -.-> B5
+  B5 --> B6
+  B6 --> B7
+  A1 --> A2
+  A2 -->|yes| A3
+  A2 ==>|no| A4
+  A4 ==> A5
+  A5 --> A6
+  A6 ==> A7
+  A6 ==> A8
+  BEFORE ~~~ AFTER
+  classDef default fill:#14181e,stroke:#383d43,stroke-width:0.75px,color:#e6edf3,font-weight:500
+  classDef added fill:#12221d,stroke:#3fb950,stroke-width:1px,color:#e6edf3,font-weight:500
+  classDef modified fill:#211f18,stroke:#d29922,stroke-width:1px,color:#e6edf3,font-weight:500
+  classDef removed fill:#24171c,stroke:#f85149,stroke-width:1px,stroke-dasharray:4 4,color:#e6edf3,font-weight:500
+  classDef context fill:#14181e,stroke:#383d43,stroke-width:0.75px,color:#9198a1,font-weight:500
+  classDef risk fill:#14181e,stroke:#f85149,stroke-width:2px,color:#e6edf3,font-weight:500
+  classDef riskadded fill:#12221d,stroke:#f85149,stroke-width:2px,color:#e6edf3,font-weight:500
+  classDef zone fill:#0d1117,stroke:#383d43,stroke-width:1px,color:#9198a1,font-weight:600,font-size:12px
+  class BEFORE,AFTER zone
+  linkStyle 0,1,4,5,6,7,10 stroke:#3d444d,stroke-width:1px
+  linkStyle 8,9,11,12 stroke:#3d444d,stroke-width:2px
+  linkStyle 2,3 stroke:#3d444d,stroke-width:1px,stroke-dasharray:4 4

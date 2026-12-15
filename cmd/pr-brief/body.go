@@ -116,7 +116,19 @@ func runBody(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 		ts := tickets.Merge(find.Extract(cur), find.FromLine(string(block)), named(find, named_), find.FromBranch(branchOrCurrent(*branch, cwd)))
 		room := host.Limit(h) - utf8.RuneCountInString(tickets.Line(ts)) - 2
-		final := tickets.Ensure(body.Assemble(string(block), past, has, m, now, backup, room), ts)
+		// What a person wrote after the end marker (Measurement, Permissions, ...) stays. It sits
+		// between the block and the fold, and it comes first for room: the fold is the one that gives way.
+		trailing := body.Trailing(cur)
+		if trailing != "" {
+			need := utf8.RuneCountInString(trailing) + 2
+			if utf8.RuneCountInString(string(block))+need > room {
+				fmt.Fprintln(stderr, "pr-brief body: the text after the end marker does not fit under the host's length limit, so it is not kept in the PR. The backup holds it.")
+				trailing = ""
+			} else {
+				room -= need
+			}
+		}
+		final := body.WithTrailing(tickets.Ensure(body.Assemble(string(block), past, has, m, now, backup, room), ts), trailing)
 		if _, kept := body.FindPast(final); has && m != convention.PreviousDrop && !kept {
 			fmt.Fprintln(stderr, "pr-brief body: the earlier description does not fit under the host's length limit, so it is not kept in the PR. The backup holds it.")
 		}

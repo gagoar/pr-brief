@@ -13,17 +13,21 @@ import (
 	"github.com/gagoar/pr-brief/internal/convention"
 )
 
-var beginRe = regexp.MustCompile(`<!-- pr-brief:begin v(\d+) style=(\S+)(?: theme=(\S+))?(?: format=(\S+))? -->`)
+var beginRe = regexp.MustCompile(`<!-- pr-brief:begin v(\d+) style=(\S+)(?: theme=(\S+))?(?: format=(\S+))?(?: process=(\S+))?(?: flows=(\S+))? -->`)
 
 // Markers describes the managed block found in a body.
 type Markers struct {
-	Found    bool
-	Version  string
-	Style    string
-	Theme    string // theme=... in the begin marker; empty when absent
-	Format   string // format=... in the begin marker; empty means mermaid
-	BeginIdx int    // index of the begin marker
-	EndIdx   int    // index just after the end marker
+	Found   bool
+	Version string
+	Style   string
+	Theme   string // theme=... in the begin marker; empty when absent
+	Format  string // format=... in the begin marker; empty means mermaid
+	// Process and Flows are process=... and flows=... in the begin marker: the two parts of the
+	// Change map. Empty means off and visible, which is how every description looked before they existed.
+	Process  string
+	Flows    string
+	BeginIdx int // index of the begin marker
+	EndIdx   int // index just after the end marker
 }
 
 // FindMarkers locates the managed block. Found is true only when both the
@@ -43,6 +47,8 @@ func FindMarkers(body string) Markers {
 		Style:    body[loc[4]:loc[5]],
 		Theme:    themeOf(body, loc),
 		Format:   formatOf(body, loc),
+		Process:  groupOf(body, loc, 10),
+		Flows:    groupOf(body, loc, 12),
 		BeginIdx: loc[0],
 		EndIdx:   loc[1] + end + len(convention.End),
 	}
@@ -304,9 +310,39 @@ func themeOf(body string, loc []int) string {
 	return ""
 }
 
-func formatOf(body string, loc []int) string {
-	if len(loc) >= 10 && loc[8] >= 0 {
-		return body[loc[8]:loc[9]]
+func formatOf(body string, loc []int) string { return groupOf(body, loc, 8) }
+
+// groupOf returns the capture group that starts at loc[i], or "" when it did not match.
+func groupOf(body string, loc []int, i int) string {
+	if len(loc) > i+1 && loc[i] >= 0 {
+		return body[loc[i]:loc[i+1]]
 	}
 	return ""
+}
+
+// Trailing returns what a person wrote after the end marker: sections such as Measurement or
+// Permissions that pr-brief did not write. The fold and the hidden previous block are not part of
+// it, because pr-brief writes those and carries them on its own. A body with no markers has none:
+// the whole of it is the past writing (see FindPast). The result is trimmed.
+func Trailing(text string) string {
+	text = WithoutFold(strings.ReplaceAll(text, "\r\n", "\n"))
+	if p, ok := FindPrevious(text); ok {
+		text = text[:p.Start] + text[p.End:]
+	}
+	m := FindMarkers(text)
+	if !m.Found {
+		return ""
+	}
+	return strings.TrimSpace(text[m.EndIdx:])
+}
+
+// WithTrailing puts the text a person wrote after the end marker back, directly under the end
+// marker and above the fold. It returns desc unchanged when it has no block or trailing is empty.
+func WithTrailing(desc, trailing string) string {
+	trailing = strings.TrimSpace(trailing)
+	m := FindMarkers(desc)
+	if !m.Found || trailing == "" {
+		return desc
+	}
+	return desc[:m.EndIdx] + "\n\n" + trailing + desc[m.EndIdx:]
 }

@@ -10,6 +10,14 @@ const (
 	MaxLabel    = 28
 	MaxContext  = 2
 
+	// Process view (the Before and after diagram): per pane, not per PR.
+	MaxProcessViews = 1
+	MaxProcessNodes = 9
+	MaxProcessEdges = 14
+	// MinProcessSteps is the fewest steps the After pane needs. Below it the view shows
+	// nothing a reader cannot see in the flows, so a preset falls back to code-first.
+	MinProcessSteps = 3
+
 	// Review guide limits.
 	MinReadRows = 1
 	MaxReadRows = 7
@@ -46,6 +54,9 @@ const (
 	ToolPrefix   = "<!-- pr-brief:tool v"
 )
 
+// ProcessHeading is the heading of the process view, the first part of the Change map.
+const ProcessHeading = "### Before and after"
+
 // Diagram formats. auto picks from the host: Azure DevOps gets ascii, because its Mermaid
 // support depends on the tenant version; every other host gets mermaid.
 const (
@@ -58,6 +69,56 @@ const (
 )
 
 var Formats = []string{FormatAuto, FormatMermaid, FormatASCII}
+
+// Layouts decide which parts of the Change map a description holds. Two presets and custom.
+//
+//	big-picture: the Before and after view first, the flows folded under it (the default).
+//	code-first:  the flows visible and no process view, as before this layout existed.
+//	custom:      diagram.parts.process and diagram.parts.flows choose each part.
+const (
+	LayoutBigPicture = "big-picture"
+	LayoutCodeFirst  = "code-first"
+	LayoutCustom     = "custom"
+	DefaultLayout    = LayoutBigPicture
+)
+
+var Layouts = []string{LayoutBigPicture, LayoutCodeFirst, LayoutCustom}
+
+// Process view modes (diagram.parts.process, and process= in the begin marker).
+const (
+	ProcessOn  = "on"
+	ProcessOff = "off"
+)
+
+var ProcessModes = []string{ProcessOn, ProcessOff}
+
+// Flow modes (diagram.parts.flows, and flows= in the begin marker). Folded puts the flows in
+// a collapsed <details> element.
+const (
+	FlowsVisible = "visible"
+	FlowsFolded  = "folded"
+	FlowsOff     = "off"
+)
+
+var FlowModes = []string{FlowsVisible, FlowsFolded, FlowsOff}
+
+// PartsOf turns a layout into the two parts of the Change map. For custom, an empty part
+// starts from big-picture. It is the one place that knows what a preset means.
+func PartsOf(layout, process, flows string) (string, string) {
+	switch layout {
+	case LayoutCodeFirst:
+		return ProcessOff, FlowsVisible
+	case LayoutCustom:
+		if process == "" {
+			process = ProcessOn
+		}
+		if flows == "" {
+			flows = FlowsFolded
+		}
+		return process, flows
+	}
+	return ProcessOn, FlowsFolded
+}
 
 // Section headings, in required order.
 var Sections = []string{"## Brief", "## Change map", "## Review guide"}

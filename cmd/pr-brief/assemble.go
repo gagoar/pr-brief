@@ -10,12 +10,16 @@ import (
 	"strings"
 
 	"github.com/gagoar/pr-brief/internal/body"
+	"github.com/gagoar/pr-brief/internal/convention"
 )
 
 // diagramPlaceholder is a line that stands for the output of `pr-brief diagram --flow FILE`, or
 // `--report FILE --flow-number N` for `{{diagram FILE N}}`.
 // The model writes the line. It does not copy the chart, so it spends no output tokens on it.
 var diagramPlaceholder = regexp.MustCompile(`(?m)^[ \t]*\{\{diagram[ \t]+([^}\n]+?)[ \t]*\}\}[ \t]*$`)
+
+// processPlaceholder stands for the output of `pr-brief diagram --process FILE`: the Before and after view.
+var processPlaceholder = regexp.MustCompile(`(?m)^[ \t]*\{\{process[ \t]+([^}\n]+?)[ \t]*\}\}[ \t]*$`)
 
 // runAssemble finishes a description in one call: it replaces each {{diagram FILE}} line with the
 // diagram, links the Read-these-first files, and keeps the tickets. It runs the same code as
@@ -46,6 +50,29 @@ func runAssemble(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 	// 1. Diagrams.
 	var failed bool
+	drawnArgs := func(dargs []string) []string {
+		for _, kv := range [][2]string{{"--theme", *themeFlag}, {"--format", *formatFlag}, {"--host", *hostFlag}} {
+			if kv[1] != "" {
+				dargs = append(dargs, kv[0], kv[1])
+			}
+		}
+		return dargs
+	}
+	text = processPlaceholder.ReplaceAllStringFunc(text, func(line string) string {
+		file := strings.TrimSpace(processPlaceholder.FindStringSubmatch(line)[1])
+		var out, errb bytes.Buffer
+		if code := runDiagram(drawnArgs([]string{"--process", file}), nil, &out, &errb); code != 0 {
+			fmt.Fprintf(stderr, "pr-brief assemble: process %s: %s", file, errb.String())
+			failed = true
+			return line
+		}
+		if strings.Contains(out.String(), "```text") {
+			fmt.Fprintf(stderr, "pr-brief assemble: process %s is drawn in plain text, which you draw by hand. Run `pr-brief diagram --process %s`, draw it, and paste it. Assemble does not expand it.\n", file, file)
+			failed = true
+			return line
+		}
+		return strings.TrimRight(out.String(), "\n") + "\n"
+	})
 	text = diagramPlaceholder.ReplaceAllStringFunc(text, func(line string) string {
 		file := strings.TrimSpace(diagramPlaceholder.FindStringSubmatch(line)[1])
 		// "{{diagram FILE}}" is a flow file. "{{diagram REPORT N}}" is flow N of a `shape` report.
@@ -84,6 +111,15 @@ func runAssemble(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	})
 	if failed {
 		return 1
+	}
+
+	// 1b. The fold. A description whose marker says flows=folded keeps the Before and after view
+	// in sight and puts the flows in a drop-down. The tool writes the <details> lines, so a
+	// description never carries a fold the gate would refuse.
+	if m := body.FindMarkers(text); m.Found && m.Flows == convention.FlowsFolded {
+		if wrapped, ok := body.WrapFlows(text); ok {
+			text = wrapped
+		}
 	}
 
 	// 2. Links.

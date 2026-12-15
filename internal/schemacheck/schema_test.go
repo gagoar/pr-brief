@@ -88,6 +88,16 @@ func TestFlowSchemaMatchesTheGoTypes(t *testing.T) {
 	same(t, "flow.edges", props(sub(s, "properties", "edges", "items")), tags(diagram.Edge{}))
 }
 
+func TestProcessSchemaMatchesTheGoTypes(t *testing.T) {
+	s := schema(t, "pr-brief-process.schema.json")
+	same(t, "process", props(s), tags(diagram.Process{}))
+	for _, side := range []string{"before", "after"} {
+		same(t, "process."+side, props(sub(s, "properties", side)), tags(diagram.Pane{}))
+		same(t, "process."+side+".nodes", props(sub(s, "properties", side, "properties", "nodes", "items")), tags(diagram.PNode{}))
+		same(t, "process."+side+".edges", props(sub(s, "properties", side, "properties", "edges", "items")), tags(diagram.PEdge{}))
+	}
+}
+
 func TestThemeSchemaMatchesTheGoTypes(t *testing.T) {
 	s := schema(t, "pr-brief-theme.schema.json")
 	same(t, "theme", props(s), tags(theme.Theme{}))
@@ -101,6 +111,7 @@ func TestSettingsSchemaMatchesTheConfigType(t *testing.T) {
 	s := schema(t, "pr-brief.schema.json")
 	same(t, "config", props(s), tags(config.File{}))
 	same(t, "config.diagram", props(sub(s, "properties", "diagram")), tags(config.Diagram{}))
+	same(t, "config.diagram.parts", props(sub(s, "properties", "diagram", "properties", "parts")), tags(config.Parts{}))
 	same(t, "config.improve", props(sub(s, "properties", "improve")), tags(config.Improve{}))
 	anyOf := sub(s, "properties", "diagram", "properties", "theme")["anyOf"].([]any)
 	var names []string
@@ -124,6 +135,16 @@ func TestTheExampleThemeIsValid(t *testing.T) {
 	}
 	if th.Status == nil || th.Derive().Added != "#2ecc71" {
 		t.Errorf("status override lost: %+v", th.Status)
+	}
+}
+
+func TestProcessFixtureParses(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "diagram", "testdata", "process.flow.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := diagram.ParseProcess(data); err != nil {
+		t.Errorf("process.flow.json: %v", err)
 	}
 }
 

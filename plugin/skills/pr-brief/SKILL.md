@@ -2,8 +2,8 @@
 name: pr-brief
 description: >
   Write or improve a pull request description so a reviewer knows what to read: a short brief,
-  Input -> Functions -> Output diagrams (Mermaid or plain text, one per flow), and a ranked list of the
-  files that carry logic and risk. Also gates descriptions: an opt-in hook (`pr-brief hook install`)
+  a Before and after view, Input -> Functions -> Output diagrams (Mermaid or plain text, one per flow), and a
+  ranked list of the files that carry logic and risk. Also gates descriptions: an opt-in hook (`pr-brief hook install`)
   blocks PR commands and MCP PR tools whose description fails the convention.
 
   Use when the user opens, updates or asks to improve a PR description, or when the gate blocks a PR
@@ -13,7 +13,7 @@ description: >
   never changed.
 license: MIT
 compatibility: Needs git, one of gh, az or glab for the PR host, and network access once to download the pr-brief binary.
-argument-hint: "[improve <PR# | URL> | config [show | style <s> | previous <fold|comment|drop> | theme <name|file> | format <auto|mermaid|ascii>] | check <file> | ci | hook] [sign] [quiet]"
+argument-hint: "[improve <PR# | URL> | config [show | style <s> | previous <fold|comment|drop> | theme <name|file> | format <auto|mermaid|ascii> | layout <big-picture|code-first|custom>] | check <file> | ci | hook] [sign] [quiet]"
 allowed-tools: Read, Agent, AskUserQuestion
 metadata:
   version: "0.9.1"
@@ -31,6 +31,8 @@ Load only what the run needs:
 - `references/diagram-convention.md`: how a flow is drawn. Read it after step 2, and only when `shape` says
   there is a flow to draw (`smallPR` and `configOnly` are both false).
 - `references/diagram-ascii.md`: read it only when the diagram format is `ascii`.
+- `references/process.md`: the Before and after view, the layout and the flows fold. Read it when `config show --json`
+  says `diagram.parts.process` is `on`, or `diagram.parts.flows` is not `visible`.
 - `references/convention.md`: every fixed rule. Read it only when a gate finding is not clear from its
   message, or when the user asks about a rule.
 - `references/improve.md`: read it for `/pr-brief improve`.
@@ -85,9 +87,11 @@ exception is the opt-in signature in step 5, and only when the user typed `sign`
 "$PRB" config show --json
 ```
 
-If `styleSource`, `improve.previousSource`, `diagram.themeSource`, `diagram.formatSource` and `tickets.patternSource` are all `default`,
+If `styleSource`, `improve.previousSource`, `diagram.themeSource`, `diagram.formatSource`, `diagram.layoutSource` and `tickets.patternSource` are all `default`,
 no one has chosen yet. Read `references/config.md`, ask its questions once, and save the answers. Otherwise use
 the settings as they are.
+
+`diagram.parts.process` and `diagram.parts.flows` (what `diagram.layout` means) decide what the Change map holds. Keep both.
 
 Check that the chosen style's skills exist, and that `greenhorn` is installed for step 5b:
 
@@ -176,6 +180,8 @@ For each flow:
 
 The Legend line is part of what `diagram` prints, so a placeholder brings it too. For ASCII, paste it
 directly under the closing fence, then a blank line, then the References table. Do not write or edit it.
+
+With `process` on, draw the Before and after view first (`references/process.md`).
 
 Then add any diagram from `extras`. Those are drawn by hand, are not themed, and are Mermaid. With `ascii`
 format, leave the extras out: the host does not draw Mermaid, and the gate refuses a Mermaid fence there.
@@ -267,7 +273,7 @@ violation and keep iceberg's other cuts.
 
 For **quiet**, wrap the block before this step (`references/quiet.md`).
 
-One command expands each `{{diagram FILE}}` line into the chart and its Legend, links the **Read these first**
+One command expands each `{{diagram FILE}}` (and `{{process FILE}}`) line into the chart and its Legend, links the **Read these first**
 files, and keeps the tickets. It runs the same code as `diagram`, `links` and `tickets`, in that order.
 
 Each file in **Read these first** must be a link, so a reviewer opens it from the description and does not look for
@@ -326,7 +332,7 @@ Existing PR: read `references/improve.md`.
 ## Other commands
 
 - `/pr-brief improve <PR# | URL>`: read `references/improve.md`.
-- `/pr-brief config`: read `references/config.md`. There are only five settings. If the user asks for another (a
+- `/pr-brief config`: read `references/config.md`. There are only six settings. If the user asks for another (a
   different node limit, a section name, a softer gate), say that it is fixed on purpose: `references/convention.md`
   lists the rules, and changing one is a plugin release. The one opt-out is per PR: `> pr-brief skipped: <reason>`.
 - `/pr-brief ci`, and CI mode (the prompt says "CI mode"): read `references/ci.md`. In CI mode never ask, and
@@ -346,8 +352,7 @@ Do not add it without telling the user.
 
 The gate is fixed code, not an AI. It checks the text between the markers (and the total length) and
 lists every finding it can. Each finding names a rule: `length`, `skip`, `markers`, `previous`, `sections`,
-`brief`, `diagram`, `style`, `references`, `review`, `ste`, `quiet`. The length limit follows the host: 65,536
-characters on GitHub, 4,000 on Azure DevOps. The same gate runs in the opt-in hook, a GitHub Action, an
+`brief`, `diagram`, `style`, `references`, `layout`, `review`, `ste`, `quiet`. The same gate runs in the opt-in hook, a GitHub Action, an
 Azure pipeline, and `"$PRB" gate --file`. Fix a `diagram` or `style` finding by running `diagram`
 again, never by editing the style. The full rule table is `docs/gate.html` in the pr-brief repository.
 

@@ -10,10 +10,14 @@ import (
 // stop it from growing back. A run reads SKILL.md and body-template.md always. It reads
 // diagram-convention.md only when there is a diagram to draw. The rest is read on demand.
 // Raise a budget only with a reason in the PR: every byte is paid for on every /pr-brief run.
+//
+// The layout setting raised SKILL.md by about 400 bytes (the load-list line, the layout parts in step 1,
+// the pointer in step 4, the settings count). Everything else about the Before and after view loads on
+// demand from references/process.md, and only when `diagram.parts.process` is on or the flows are not visible.
 const (
-	budgetSkill       = 22_000 // SKILL.md alone
+	budgetSkill       = 22_500 // SKILL.md alone
 	budgetNoDiagram   = 27_000 // SKILL.md + body-template.md: a config-only or small PR
-	budgetWithDiagram = 37_000 // the above + diagram-convention.md: a PR with flows
+	budgetWithDiagram = 37_200 // the above + diagram-convention.md: a PR with flows
 )
 
 func size(t *testing.T, rel string) int {

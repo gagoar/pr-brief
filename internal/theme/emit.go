@@ -55,7 +55,11 @@ func (t Theme) InitLine() string {
 // Defs returns the classDef, class and linkStyle lines (indented two spaces).
 // kinds has one entry per real edge, in the order the edges are written;
 // invisible layout links are not part of it.
-func (t Theme) Defs(kinds []string) []string {
+func (t Theme) Defs(kinds []string) []string { return t.DefsFor(kinds, "IN,FN,OUT") }
+
+// DefsFor is Defs for a chart whose subgraphs are named zones (a comma list, such as
+// "BEFORE,AFTER"): they get the zone class.
+func (t Theme) DefsFor(kinds []string, zones string) []string {
 	d := t.Derive()
 	tint := func(c string) string { return Mix(c, d.BG, MIX.KeyBadge) }
 	node := func(name, fill, stroke, width, dash, text string) string {
@@ -74,7 +78,7 @@ func (t Theme) Defs(kinds []string) []string {
 		node("risk", d.NodeFill, d.Removed, ThickStroke, "", d.FG),
 		node("riskadded", tint(d.Added), d.Removed, ThickStroke, "", d.FG),
 		fmt.Sprintf("  classDef zone fill:%s,stroke:%s,stroke-width:%s,color:%s,font-weight:600,font-size:12px", d.BG, d.NodeStroke, ThinStroke, d.TextSec),
-		"  class IN,FN,OUT zone",
+		"  class " + zones + " zone",
 	}
 	idx := map[string][]string{}
 	for i, k := range kinds {

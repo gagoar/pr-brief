@@ -145,3 +145,16 @@ func TestGateWorkflowsReadTheConfigFromTheBaseCommit(t *testing.T) {
 		t.Error("the README workflow snippet must check out the base commit")
 	}
 }
+
+// The process file in process.md must be one the tool accepts, so the docs cannot teach a file it refuses.
+func TestDocumentedProcessJSONIsValid(t *testing.T) {
+	doc := readDoc(t, "../../plugin/skills/pr-brief/references/process.md")
+	// The fence sits inside a numbered list, so it is indented.
+	m := regexp.MustCompile("(?s)```json\n(.*?)\n[ ]*```").FindStringSubmatch(doc)
+	if m == nil {
+		t.Fatal("no process JSON in process.md")
+	}
+	if _, err := dg.ParseProcess([]byte(m[1])); err != nil {
+		t.Errorf("the process JSON in process.md is refused: %v", err)
+	}
+}

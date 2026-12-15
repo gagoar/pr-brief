@@ -42,7 +42,7 @@ const (
 )
 
 // AllowedKeys lists the settings, for messages.
-const AllowedKeys = "style, improve.previous, diagram.theme, diagram.format, tickets.pattern"
+const AllowedKeys = "style, improve.previous, diagram.theme, diagram.format, diagram.layout, diagram.parts.process, diagram.parts.flows, tickets.pattern"
 
 // File is the on-disk shape. Unknown keys are rejected on load.
 type File struct {
@@ -67,6 +67,19 @@ type Diagram struct {
 	Theme string `json:"theme,omitempty"`
 	// Format is how a flow is drawn: auto (the host decides), mermaid or ascii.
 	Format string `json:"format,omitempty"`
+	// Layout is big-picture, code-first or custom. The two presets bundle the two parts of the
+	// Change map; custom reads Parts.
+	Layout string `json:"layout,omitempty"`
+	// Parts chooses each part of the Change map. It needs Layout custom.
+	Parts *Parts `json:"parts,omitempty"`
+}
+
+// Parts chooses what the Change map holds when the layout is custom.
+type Parts struct {
+	// Process is on or off: the Before and after view.
+	Process string `json:"process,omitempty"`
+	// Flows is visible, folded or off: the Input -> Functions -> Output diagrams.
+	Flows string `json:"flows,omitempty"`
 }
 
 // Improve holds the settings of `pr-brief improve`.
@@ -85,6 +98,12 @@ type Resolved struct {
 	// Format is auto, mermaid or ascii. auto means the host decides (host.ResolveFormat).
 	Format       string `json:"diagram.format"`
 	FormatSource string `json:"diagram.formatSource"`
+	// Layout is big-picture, code-first or custom. Process and Flows are what it means:
+	// the two parts of the Change map (convention.PartsOf).
+	Layout       string `json:"diagram.layout"`
+	LayoutSource string `json:"diagram.layoutSource"`
+	Process      string `json:"diagram.parts.process"`
+	Flows        string `json:"diagram.parts.flows"`
 	// TicketsPattern is the team's ticket pattern. Empty means the built-in guess.
 	TicketsPattern       string `json:"tickets.pattern"`
 	TicketsPatternSource string `json:"tickets.patternSource"`
@@ -140,10 +159,42 @@ func (f File) Validate() error {
 	if f.Diagram != nil && f.Diagram.Format != "" && !slices.Contains(convention.Formats, f.Diagram.Format) {
 		return fmt.Errorf("invalid config: diagram.format %q must be one of %s", f.Diagram.Format, strings.Join(convention.Formats, ", "))
 	}
+	if f.Diagram != nil {
+		if err := f.Diagram.validateLayout(); err != nil {
+			return err
+		}
+	}
 	if f.Tickets != nil {
 		if err := tickets.ValidatePattern(f.Tickets.Pattern); err != nil {
 			return fmt.Errorf("invalid config: tickets.pattern: %w", err)
 		}
+	}
+	return nil
+}
+
+func (d *Diagram) validateLayout() error {
+	if d.Layout != "" && !slices.Contains(convention.Layouts, d.Layout) {
+		return fmt.Errorf("invalid config: diagram.layout %q must be one of %s", d.Layout, strings.Join(convention.Layouts, ", "))
+	}
+	if d.Parts == nil {
+		return nil
+	}
+	if d.Layout != convention.LayoutCustom {
+		return errors.New("invalid config: diagram.parts needs diagram.layout custom; set diagram.layout custom first")
+	}
+	if d.Parts.Process != "" && !slices.Contains(convention.ProcessModes, d.Parts.Process) {
+		return fmt.Errorf("invalid config: diagram.parts.process %q must be one of %s", d.Parts.Process, strings.Join(convention.ProcessModes, ", "))
+	}
+	if d.Parts.Flows != "" && !slices.Contains(convention.FlowModes, d.Parts.Flows) {
+		return fmt.Errorf("invalid config: diagram.parts.flows %q must be one of %s", d.Parts.Flows, strings.Join(convention.FlowModes, ", "))
+	}
+	return checkParts(convention.PartsOf(convention.LayoutCustom, d.Parts.Process, d.Parts.Flows))
+}
+
+// checkParts refuses a layout with nothing in it. Use the no-diagram marker for that.
+func checkParts(process, flows string) error {
+	if process == convention.ProcessOff && flows == convention.FlowsOff {
+		return errors.New("invalid config: diagram.parts.process off and diagram.parts.flows off leave nothing to draw; keep one of them on")
 	}
 	return nil
 }
@@ -194,6 +245,7 @@ func Resolve(o Options) (Resolved, error) {
 		Previous: convention.DefaultPrevious, PreviousSource: SourceDefault,
 		Theme: theme.DefaultName, ThemeSource: SourceDefault,
 		Format: convention.DefaultFormat, FormatSource: SourceDefault,
+		Layout: convention.DefaultLayout, LayoutSource: SourceDefault,
 		TicketsPatternSource: SourceDefault,
 	}
 	type layer struct {
@@ -224,6 +276,7 @@ func Resolve(o Options) (Resolved, error) {
 	if ok {
 		layers = append(layers, layer{SourceRepo, o.RepoPath, rf})
 	}
+	var parts Parts // the parts of the layer that set the layout; a layout resets them
 	for _, l := range layers {
 		if l.file.Style != "" {
 			if r.StyleSource == SourceWorkflow {
@@ -240,12 +293,23 @@ func Resolve(o Options) (Resolved, error) {
 		if l.file.Diagram != nil && l.file.Diagram.Format != "" {
 			r.Format, r.FormatSource = l.file.Diagram.Format, l.src
 		}
+		if l.file.Diagram != nil && l.file.Diagram.Layout != "" {
+			r.Layout, r.LayoutSource = l.file.Diagram.Layout, l.src
+			parts = Parts{}
+			if l.file.Diagram.Parts != nil {
+				parts = *l.file.Diagram.Parts
+			}
+		}
 		if l.file.Diagram != nil && l.file.Diagram.Theme != "" {
 			if r.ThemeSource == SourceWorkflow {
 				r.Shadowed = append(r.Shadowed, "diagram.theme")
 			}
 			r.Theme, r.ThemeSource, r.themeBase = l.file.Diagram.Theme, l.src, filepath.Dir(l.path)
 		}
+	}
+	r.Process, r.Flows = convention.PartsOf(r.Layout, parts.Process, parts.Flows)
+	if err := checkParts(r.Process, r.Flows); err != nil {
+		return r, err
 	}
 	if !o.CI && o.FlagStyle != "" {
 		if !slices.Contains(convention.Styles, o.FlagStyle) {
@@ -257,8 +321,8 @@ func Resolve(o Options) (Resolved, error) {
 }
 
 // Set changes one key in the file for the scope and writes it atomically.
-// Allowed keys: "style", "improve.previous", "diagram.theme", "diagram.format", "tickets.pattern". An empty
-// value for "tickets.pattern" goes back to the built-in guess.
+// Allowed keys: see AllowedKeys. An empty value for "tickets.pattern" goes back to the built-in guess.
+// Setting diagram.layout to a preset drops diagram.parts. Setting a part needs layout custom already.
 func Set(path, key, value string) error {
 	f, _, err := Load(path)
 	if err != nil {
@@ -288,6 +352,26 @@ func Set(path, key, value string) error {
 			f.Diagram = &Diagram{}
 		}
 		f.Diagram.Format = value
+	case "diagram.layout":
+		if f.Diagram == nil {
+			f.Diagram = &Diagram{}
+		}
+		f.Diagram.Layout = value
+		if value != convention.LayoutCustom {
+			f.Diagram.Parts = nil // a preset means its own parts
+		}
+	case "diagram.parts.process", "diagram.parts.flows":
+		if f.Diagram == nil || f.Diagram.Layout != convention.LayoutCustom {
+			return fmt.Errorf("%s needs diagram.layout custom in the same file; set diagram.layout custom first", key)
+		}
+		if f.Diagram.Parts == nil {
+			f.Diagram.Parts = &Parts{}
+		}
+		if key == "diagram.parts.process" {
+			f.Diagram.Parts.Process = value
+		} else {
+			f.Diagram.Parts.Flows = value
+		}
 	case "tickets.pattern":
 		if f.Tickets == nil {
 			f.Tickets = &Tickets{}
@@ -335,6 +419,12 @@ func (r Resolved) Get(key string) (string, error) {
 		return r.Theme, nil
 	case "diagram.format":
 		return r.Format, nil
+	case "diagram.layout":
+		return r.Layout, nil
+	case "diagram.parts.process":
+		return r.Process, nil
+	case "diagram.parts.flows":
+		return r.Flows, nil
 	case "tickets.pattern":
 		return r.TicketsPattern, nil
 	}

@@ -69,6 +69,8 @@ func runConfig(args []string, stdout, stderr io.Writer) int {
 		if h := host.FromGit(cwd); r.Format == convention.FormatAuto && h != "" {
 			fmt.Fprintf(stdout, "                 draws %s on %s\n", host.ResolveFormat(r.Format, h), host.Name(h))
 		}
+		fmt.Fprintf(stdout, "diagram.layout   %s  (%s)\n", r.Layout, r.LayoutSource)
+		fmt.Fprintf(stdout, "                 process view %s, flows %s\n", r.Process, r.Flows)
 		pattern := r.TicketsPattern
 		if pattern == "" {
 			pattern = "(built-in Jira and Linear keys)"
@@ -77,7 +79,7 @@ func runConfig(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "get":
 		if len(pos) != 1 {
-			fmt.Fprintln(stderr, "usage: pr-brief config get <style|improve.previous|diagram.theme|diagram.format|tickets.pattern>")
+			fmt.Fprintln(stderr, "usage: pr-brief config get <style|improve.previous|diagram.theme|diagram.format|diagram.layout|diagram.parts.process|diagram.parts.flows|tickets.pattern>")
 			return 2
 		}
 		r, err := config.Resolve(config.Options{RepoPath: config.RepoPath(cwd), UserPath: config.UserPath(), CI: *ci})
@@ -94,7 +96,7 @@ func runConfig(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "set":
 		if len(pos) != 2 {
-			fmt.Fprintln(stderr, "usage: pr-brief config set <style|improve.previous|diagram.theme|diagram.format|tickets.pattern> <value> [--scope user|repo]")
+			fmt.Fprintln(stderr, "usage: pr-brief config set <style|improve.previous|diagram.theme|diagram.format|diagram.layout|diagram.parts.process|diagram.parts.flows|tickets.pattern> <value> [--scope user|repo]")
 			return 2
 		}
 		p, err := scopePath(*scope, cwd)

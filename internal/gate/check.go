@@ -4,6 +4,7 @@ package gate
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -31,6 +32,9 @@ type Result struct {
 	Style      string    `json:"style,omitempty"`
 	Theme      string    `json:"theme,omitempty"`
 	Format     string    `json:"format,omitempty"`
+	// Process and Flows are the two parts of the Change map the begin marker names.
+	Process string `json:"process,omitempty"`
+	Flows   string `json:"flows,omitempty"`
 }
 
 // OK reports whether the body passes.
@@ -39,6 +43,10 @@ func (r Result) OK() bool { return len(r.Findings) == 0 }
 func (r *Result) fail(rule, format string, a ...any) {
 	r.Findings = append(r.Findings, Finding{rule, fmt.Sprintf(format, a...)})
 }
+
+// Parts is one layout of the Change map: the process view (on or off) and the flows
+// (visible, folded or off).
+type Parts struct{ Process, Flows string }
 
 // LintFunc returns the hard STE100 violations found in prose.
 type LintFunc func(prose string) []string
@@ -55,7 +63,11 @@ type Options struct {
 	// Format is mermaid or ascii when a config sets it, so an author cannot draw the other
 	// kind by editing the begin marker. Empty or auto accepts what the marker says.
 	Format string
-	Lint   LintFunc
+	// Parts lists the (process, flows) pairs a config allows, when a config sets diagram.layout.
+	// An author cannot pick another layout by editing the begin marker. Empty accepts what the
+	// marker says. A description with no process= and flows= means ("off", "visible").
+	Parts []Parts
+	Lint  LintFunc
 	// Version is the version of this pr-brief. A description stamped by a newer one follows rules
 	// that this gate does not know, so its findings are warnings here and CI, which runs the
 	// current gate, decides. Empty or a dev build never downgrades.
@@ -166,6 +178,9 @@ func check(text string, o Options) Result {
 	}
 	res.Format = format
 
+	process, flows := partsOf(m, &res, o.Parts)
+	res.Process, res.Flows = process, flows
+
 	var th *theme.Theme
 	if format == convention.FormatMermaid || m.Theme != "" || o.Theme != nil {
 		// An ASCII description has no colours, so its marker may leave the theme out.
@@ -187,7 +202,7 @@ func check(text string, o Options) Result {
 
 	var prose []string
 	checkBrief(secs[convention.Sections[0]], &res, &prose)
-	checkChangeMap(secs[convention.Sections[1]], &res, &prose, th, format)
+	checkChangeMap(secs[convention.Sections[1]], &res, &prose, th, format, process, flows)
 	checkReviewGuide(secs[convention.Sections[2]], &res, &prose)
 
 	if style == convention.StyleSTE || style == convention.StyleSTEIceberg {
@@ -395,7 +410,45 @@ func parseTable(lines []string, i int) (table, bool) {
 	return t, true
 }
 
-func checkChangeMap(lines []string, res *Result, prose *[]string, th *theme.Theme, format string) {
+// partsOf reads the two parts of the Change map from the begin marker and checks them against the
+// layouts a config allows. No process= and no flows= is the layout every description had before
+// the parts existed: no process view, the flows visible.
+func partsOf(m body.Markers, res *Result, allowed []Parts) (process, flows string) {
+	process, flows = m.Process, m.Flows
+	if process == "" {
+		process = convention.ProcessOff
+	}
+	if flows == "" {
+		flows = convention.FlowsVisible
+	}
+	ok := true
+	if !slices.Contains(convention.ProcessModes, process) {
+		res.fail("markers", "process=%s in the begin marker must be %s (or left out, which means %s)", process, strings.Join(convention.ProcessModes, " or "), convention.ProcessOff)
+		ok = false
+	}
+	if !slices.Contains(convention.FlowModes, flows) {
+		res.fail("markers", "flows=%s in the begin marker must be %s (or left out, which means %s)", flows, strings.Join(convention.FlowModes, ", "), convention.FlowsVisible)
+		ok = false
+	}
+	if !ok {
+		return process, flows
+	}
+	if process == convention.ProcessOff && flows == convention.FlowsOff {
+		res.fail("markers", "process=off and flows=off leave nothing to draw; keep one on, or use `<!-- pr-brief:no-diagram: <reason> -->`")
+	}
+	if len(allowed) > 0 && !slices.Contains(allowed, Parts{process, flows}) {
+		var want []string
+		for _, a := range allowed {
+			want = append(want, fmt.Sprintf("process=%s flows=%s", a.Process, a.Flows))
+		}
+		res.fail("layout", "the config sets diagram.layout, which allows %s; the begin marker says process=%s flows=%s. Draw the description again with `pr-brief assemble`, or change the layout setting", strings.Join(want, " or "), process, flows)
+	}
+	return process, flows
+}
+
+var summaryLineRe = regexp.MustCompile(`^<summary>.*</summary>$`)
+
+func checkChangeMap(lines []string, res *Result, prose *[]string, th *theme.Theme, format, process, flows string) {
 	ascii := format == convention.FormatASCII
 	joined := strings.Join(lines, "\n")
 	noDiagram := false
@@ -408,16 +461,59 @@ func checkChangeMap(lines []string, res *Result, prose *[]string, th *theme.Them
 	}
 
 	var fs fenceState
-	heading := false
-	total, flows := 0, 0
+	heading, processHeading := false, false
+	total, flowCount := 0, 0
 	defined := map[string]int{} // ref id -> flow number that defined it
+
+	// The parts of the Change map: the process view, and the flows in or out of a fold.
+	processViews, flowsFolded, flowsOutside := 0, 0, 0
+	depth, foldLine := 0, -1 // <details> depth outside code fences, and where the fold opens
 
 	for i := 0; i < len(lines); i++ {
 		l := lines[i]
 		wasIn := fs.in
 		marker := fs.next(l)
+		if !wasIn && !marker && !fs.in {
+			t := strings.TrimSpace(l)
+			switch {
+			case t == convention.ProcessHeading:
+				processHeading = true
+				if processViews > 0 || processHeadingSeen(lines[:i]) {
+					res.fail("layout", "`%s` appears twice; a description has one process view", convention.ProcessHeading)
+				}
+				if flowCount > 0 {
+					res.fail("layout", "`%s` must come before the first flow, so the whole process is the first thing a reader sees", convention.ProcessHeading)
+				}
+				continue
+			case strings.HasPrefix(t, "<details"):
+				if depth == 0 {
+					foldLine = i
+				}
+				depth++
+			case strings.Contains(t, "</details>"):
+				depth--
+			}
+		}
 		if !wasIn && !marker && strings.HasPrefix(l, "### ") {
 			heading = true
+		}
+		if marker && !wasIn && processHeading {
+			processHeading = false
+			var src []string
+			j := i + 1
+			for ; j < len(lines); j++ {
+				if strings.TrimSpace(lines[j]) == "```" {
+					break
+				}
+				src = append(src, lines[j])
+			}
+			fs = fenceState{}
+			processViews++
+			if depth > 0 && flows == convention.FlowsFolded {
+				res.fail("layout", "the Before and after view sits inside a fold; with flows=folded only the flows go in the drop-down")
+			}
+			i = checkProcess(lines, i, j, src, th, format, res, prose)
+			continue
 		}
 		if !(marker && !wasIn && (fs.lang == "mermaid" || (ascii && fs.lang == convention.ASCIIFence))) {
 			continue
@@ -436,6 +532,7 @@ func checkChangeMap(lines []string, res *Result, prose *[]string, th *theme.Them
 		fs = fenceState{}
 		total++
 		label := fmt.Sprintf("diagram %d", total)
+		inFold := depth > 0
 		if !heading {
 			res.fail("diagram", "%s has no `### Flow N: ...` heading above it", label)
 		}
@@ -493,7 +590,12 @@ func checkChangeMap(lines []string, res *Result, prose *[]string, th *theme.Them
 			}
 		}
 		if d.kind == kindFlow {
-			flows++
+			flowCount++
+			if inFold {
+				flowsFolded++
+			} else {
+				flowsOutside++
+			}
 			next := j + 1
 			if len(d.problems) == 0 {
 				want := wantLegend
@@ -518,7 +620,7 @@ func checkChangeMap(lines []string, res *Result, prose *[]string, th *theme.Them
 				i = j
 				continue
 			}
-			checkRefs(t, d, flows, label, defined, res, prose)
+			checkRefs(t, d, flowCount, label, defined, res, prose)
 			i = t.next - 1
 		} else {
 			i = j
@@ -528,9 +630,132 @@ func checkChangeMap(lines []string, res *Result, prose *[]string, th *theme.Them
 	if total > convention.MaxDiagrams {
 		res.fail("diagram", "%d diagrams; the limit is %d (list the extra flows by name in the Review guide and consider splitting the PR)", total, convention.MaxDiagrams)
 	}
-	if total == 0 && !noDiagram {
+	if total == 0 && processViews == 0 && !noDiagram {
 		res.fail("diagram", "no diagram; add one per flow, or `<!-- pr-brief:no-diagram: <reason> -->` for a small or config-only PR")
 	}
+	checkParts(lines, res, process, flows, processViews, total, flowsFolded, flowsOutside, depth, foldLine)
+}
+
+// processHeadingSeen reports whether the process heading is already in lines, outside a code fence.
+func processHeadingSeen(lines []string) bool {
+	var fs fenceState
+	for _, l := range lines {
+		marker := fs.next(l)
+		if !marker && !fs.in && strings.TrimSpace(l) == convention.ProcessHeading {
+			return true
+		}
+	}
+	return false
+}
+
+// checkParts holds the Change map to the two parts the begin marker names.
+func checkParts(lines []string, res *Result, process, flows string, processViews, flowDiagrams, flowsFolded, flowsOutside, depth, foldLine int) {
+	switch {
+	case process == convention.ProcessOn && processViews == 0:
+		res.fail("layout", "the begin marker says process=on, so the Change map must open with `%s` and its diagram (`pr-brief diagram --process`). For a PR with no process of %d steps or more, write the description without process=on", convention.ProcessHeading, convention.MinProcessSteps)
+	case process != convention.ProcessOn && processViews > 0:
+		res.fail("layout", "the description has a `%s` view, but the begin marker says process=%s; write process=on in the marker", convention.ProcessHeading, process)
+	}
+	switch flows {
+	case convention.FlowsOff:
+		if flowDiagrams > 0 {
+			res.fail("layout", "the begin marker says flows=off, but the Change map holds %d flow diagram(s)", flowDiagrams)
+		}
+	case convention.FlowsVisible:
+		if flowsFolded > 0 {
+			res.fail("layout", "the begin marker says flows=visible, but %d flow diagram(s) sit inside a `<details>` fold; write flows=folded in the marker, or take the fold out", flowsFolded)
+		}
+	case convention.FlowsFolded:
+		if flowsOutside > 0 {
+			res.fail("layout", "the begin marker says flows=folded, but %d flow diagram(s) sit outside the `<details>` fold. Run `pr-brief assemble`, which wraps the flows", flowsOutside)
+		}
+		if depth != 0 {
+			res.fail("layout", "a `<details>` in the Change map does not close before the Review guide; the fold must end with `</details>`")
+		}
+		if foldLine >= 0 && flowsFolded > 0 {
+			if foldLine+1 >= len(lines) || !summaryLineRe.MatchString(strings.TrimSpace(lines[foldLine+1])) {
+				res.fail("layout", "the line after `<details>` must be `<summary>...</summary>`")
+			} else if foldLine+2 >= len(lines) || strings.TrimSpace(lines[foldLine+2]) != "" {
+				res.fail("layout", "put a blank line after `</summary>`, or the host shows the Markdown inside the fold as plain text")
+			}
+		}
+	}
+}
+
+// checkProcess checks the Before and after view whose fence opens at lines[i] and closes at
+// lines[j]. The hidden process comment on the line above is the truth. A Mermaid chart must be
+// exactly what `pr-brief diagram --process` draws for it. A plain-text drawing must hold exactly
+// its boxes. It returns the index of the last line it read.
+func checkProcess(lines []string, i, j int, src []string, th *theme.Theme, format string, res *Result, prose *[]string) int {
+	const label = "the Before and after view"
+	ascii := format == convention.FormatASCII
+	lang := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(lines[i]), "```"))
+	if i == 0 || !dg.IsProcessComment(lines[i-1]) {
+		res.fail("diagram", "%s: the line directly above the chart must be the process comment `<!-- pr-brief:process ... -->` that `pr-brief diagram --process` prints", label)
+		return j
+	}
+	proc, err := dg.ParseProcessComment(lines[i-1])
+	if err != nil {
+		res.fail("diagram", "%s: the process comment is not valid: %v. Run `pr-brief diagram --process` and keep its comment line.", label, err)
+		return j
+	}
+	wantLegend := ""
+	switch {
+	case ascii && lang != convention.ASCIIFence:
+		res.fail("diagram", "%s is Mermaid, but the begin marker says format=ascii; run `pr-brief diagram --process FILE --format ascii`, or change the marker", label)
+		return j
+	case !ascii && lang != "mermaid":
+		res.fail("diagram", "%s must be a `mermaid` fence (the begin marker has no format=ascii)", label)
+		return j
+	case ascii:
+		drawing := strings.Join(src, "\n")
+		for _, p := range dg.WidthProblems(drawing) {
+			res.fail("diagram", "%s: %s", label, p)
+		}
+		if strings.Contains(drawing, dg.Placeholder) {
+			res.fail("diagram", "%s: the drawing is still the placeholder line; draw the boxes and arrows from the spec that `pr-brief diagram --process FILE --format ascii` prints", label)
+		}
+		for _, p := range dg.ProcessCellProblems(proc, dg.Cells(drawing)) {
+			res.fail("diagram", "%s: %s. Draw one box for each step, with its text exactly.", label, p)
+		}
+		wantLegend = dg.ProcessASCIILegend(proc)
+	default:
+		if th != nil {
+			want, err := dg.RenderProcess(proc, *th)
+			if err != nil {
+				res.fail("diagram", "%s: %v", label, err)
+			} else if got := strings.TrimSpace(strings.Join(src, "\n")); got != want {
+				res.fail("style", "%s is not what `pr-brief diagram --process` draws for the process comment above it with theme %s. Run it again and paste its output; do not edit the chart.", label, th.ID())
+			}
+		}
+		wantLegend = dg.ProcessLegend(proc)
+	}
+	next := j + 1
+	if next < len(lines) && strings.TrimSpace(lines[next]) == wantLegend {
+		next++
+	} else if wantLegend != "" {
+		res.fail("diagram", "%s: the line directly under the chart must be the Legend: %s (`pr-brief diagram --process` prints it)", label, wantLegend)
+	}
+	t, ok := parseTable(lines, next)
+	if !ok || len(t.header) < 3 || !strings.EqualFold(t.header[0], "step") || !strings.EqualFold(t.header[1], "before") || !strings.EqualFold(t.header[2], "after") {
+		res.fail("references", "%s: needs a table with the columns Step | Before | After directly under the Legend, one row for each step that changed", label)
+		return j
+	}
+	if len(t.rows) == 0 {
+		res.fail("references", "%s: the Step | Before | After table has no rows; write one for each step that changed", label)
+	}
+	for n, r := range t.rows {
+		if len(r) < 3 || r[0] == "" || r[1] == "" || r[2] == "" {
+			res.fail("references", "%s: row %d of the Step | Before | After table needs all three cells (write `-` when the step did not exist)", label, n+1)
+			continue
+		}
+		for _, c := range r[1:] {
+			if c != "-" {
+				*prose = append(*prose, c)
+			}
+		}
+	}
+	return t.next - 1
 }
 
 func checkRefs(t table, d *diagram, flow int, label string, defined map[string]int, res *Result, prose *[]string) {

@@ -1,6 +1,6 @@
 # The convention
 
-pr-brief has five settings: `style`, `improve.previous`, `diagram.theme`, `diagram.format` and `tickets.pattern`. Everything else on this page is fixed.
+pr-brief has six settings: `style`, `improve.previous`, `diagram.theme`, `diagram.format`, `diagram.layout` and `tickets.pattern`. `diagram.layout` has two more keys, `diagram.parts.process` and `diagram.parts.flows`, that work only when it is `custom`. Everything else on this page is fixed.
 A rule changes only in a plugin release. The constants live in `internal/convention`.
 
 | Rule | Value |
@@ -8,7 +8,10 @@ A rule changes only in a plugin release. The constants live in `internal/convent
 | PR title | Never changed. Not by `/pr-brief`, not by `improve`. |
 | Description parts, in order | `## Brief`, `## Change map`, `## Review guide` |
 | Brief | One paragraph, 5 sentences at most, conceptual. No file names. |
-| Diagrams per PR | 3 at most. One per flow. |
+| Diagrams per PR | 3 at most. One per flow. The Before and after view is not one of them. |
+| Layout | `diagram.layout`: `big-picture` (default: the Before and after view first, the flows folded under it), `code-first` (the flows visible, no process view) or `custom` (`diagram.parts.process` `on` or `off`, `diagram.parts.flows` `visible`, `folded` or `off`; both off is refused). The begin marker records the two parts as `process=` and `flows=`. A marker with neither means `off` and `visible`. When a config sets the layout, the marker must match it. `big-picture` also accepts the `code-first` layout, the fallback for a PR with no process of 3 steps. |
+| Before and after view | 1 per PR, first in the Change map, under `### Before and after`. 9 steps and 14 edges per pane. 28 characters per label. At least 3 steps in the After pane. At least one step added, modified or removed. No cap on unchanged steps. Drawn by `pr-brief diagram --process` from a process file. The hidden `<!-- pr-brief:process ... -->` comment above the chart is the truth: the gate draws the chart from it and compares exactly. Under it, a Legend line and a `Step \| Before \| After` table with one row for each changed step. |
+| Flows fold | With `flows=folded`, every `### Flow` part sits in one `<details>` inside the Change map, closed before `## Review guide`, with a blank line after `</summary>`. `assemble` writes it. |
 | Nodes per diagram | 9 at most, context nodes included |
 | Edges per diagram | 14 at most |
 | Label length | 28 characters at most |
@@ -48,7 +51,9 @@ A rule changes only in a plugin release. The constants live in `internal/convent
 pr-brief:previous:end -->
 ```
 
-The begin marker names the style and the theme the description was written with. The theme is a built-in
+The begin marker names the style and the theme the description was written with. It may also name `format=ascii`, and the two
+parts of the Change map: `process=on|off` and `flows=visible|folded|off`, in that order after the theme. A marker with neither
+part means `process=off flows=visible`, which is how every description looked before the parts existed. The theme is a built-in
 name, or `custom:<8 hex>` for a theme file. When a config names a theme, the gate uses the config's, and
 the marker cannot weaken it.
 

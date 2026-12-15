@@ -1,8 +1,8 @@
 # pr-brief
 
-> A skill for Claude Code and Codex, a GitHub Action and a Go CLI that gives every pull request a readable description: a short brief, themed Input to Functions to Output Mermaid diagrams, and a ranked list of files to read first. A gate checks that descriptions follow the convention.
+> A skill for Claude Code and Codex, a GitHub Action and a Go CLI that gives every pull request a readable description: a short brief, a Before and after view of the whole process, themed Input to Functions to Output Mermaid diagrams, and a ranked list of files to read first. A gate checks that descriptions follow the convention.
 
-pr-brief has five settings (style, improve.previous, diagram.theme, diagram.format, tickets.pattern). Everything else is a fixed convention on purpose. The PR title is never changed.
+pr-brief has six settings (style, improve.previous, diagram.theme, diagram.format, diagram.layout, tickets.pattern). diagram.layout has two more keys, diagram.parts.process and diagram.parts.flows, for its custom value. Everything else is a fixed convention on purpose. The PR title is never changed.
 
 ## Docs
 
@@ -20,6 +20,7 @@ pr-brief has five settings (style, improve.previous, diagram.theme, diagram.form
 - [SKILL.md](https://raw.githubusercontent.com/gagoar/pr-brief/main/plugin/skills/pr-brief/SKILL.md): the workflow the plugin runs
 - [Convention rules](https://raw.githubusercontent.com/gagoar/pr-brief/main/plugin/skills/pr-brief/references/convention.md)
 - [Diagram convention](https://raw.githubusercontent.com/gagoar/pr-brief/main/plugin/skills/pr-brief/references/diagram-convention.md): how a flow becomes a diagram
+- [Before and after view](https://raw.githubusercontent.com/gagoar/pr-brief/main/plugin/skills/pr-brief/references/process.md): the process view, the layouts and the flows fold
 - [Flow reader instructions](https://raw.githubusercontent.com/gagoar/pr-brief/main/plugin/skills/pr-brief/references/cluster.md): what a subagent, or you inline, does for one flow
 - [Description template](https://raw.githubusercontent.com/gagoar/pr-brief/main/plugin/skills/pr-brief/references/body-template.md)
 
@@ -28,3 +29,4 @@ pr-brief has five settings (style, improve.previous, diagram.theme, diagram.form
 - [Settings](https://raw.githubusercontent.com/gagoar/pr-brief/main/schema/pr-brief.schema.json)
 - [Theme file](https://raw.githubusercontent.com/gagoar/pr-brief/main/schema/pr-brief-theme.schema.json)
 - [Flow](https://raw.githubusercontent.com/gagoar/pr-brief/main/schema/pr-brief-flow.schema.json)
+- [Process](https://raw.githubusercontent.com/gagoar/pr-brief/main/schema/pr-brief-process.schema.json)
