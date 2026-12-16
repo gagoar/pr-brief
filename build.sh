@@ -19,7 +19,8 @@ mkdir -p "$bin"
 #                      the list is empty, so CI can run it on every pull request.
 #                      A release must also carry its notes: release-notes/vX.Y.Z.md, drafted with
 #                      /foghorn:draft before the bump (CI has no AI). The check applies to a bump,
-#                      and to --require on a version that has no tag yet.
+#                      and to --require on a version that has no tag yet. Each entry must show its change
+#                      in a fenced block: a feature the notes only describe fails the check.
 #                      --drift fails when main holds shipped files and the version is still the last
 #                      tag's: a release is overdue.
 case "${1:-}" in
@@ -53,6 +54,14 @@ case "${1:-}" in
         if [ ! -s "$notes" ] || ! head -5 "$notes" | grep -q "$ver"; then
           echo "release-check: $notes is missing, empty, or does not name $ver in its first lines." >&2
           echo "Draft it with /foghorn:draft $last..HEAD and commit it in this PR. The release workflow publishes that file." >&2
+          exit 1
+        fi
+        # Show, do not tell: every entry carries a fenced block, such as a command with its output or
+        # the chart the tool draws. An entry that only describes a feature fails.
+        bare="$(awk '/^\* /{ if (open && !fence) print title; title=$0; open=1; fence=0; next } /^ *```/{ fence=1 } END{ if (open && !fence) print title }' "$notes")"
+        if [ -n "$bare" ]; then
+          echo "release-check: $notes has entries with no example. Show each one: a command and its output, or the chart the tool draws, in a fenced block." >&2
+          echo "$bare" | sed 's/^/  /' >&2
           exit 1
         fi
       fi
