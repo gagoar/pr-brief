@@ -20,6 +20,8 @@ go test ./...
 claude plugin validate --strict .
 ```
 
+A release carries its notes: `release-notes/vX.Y.Z.md`, drafted with `/foghorn:draft <last tag>..HEAD` and committed in the version-bump PR. See [`AGENTS.md`](AGENTS.md).
+
 Binaries are never committed: `./build.sh` writes them to `plugin/bin/`, which git ignores, and the release workflow builds the ones users get. CI builds every target and fails if a binary is tracked. See [`AGENTS.md`](AGENTS.md) for the other generated files (gallery, images).
 
 ## The PR description

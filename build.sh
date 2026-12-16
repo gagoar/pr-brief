@@ -17,11 +17,18 @@ mkdir -p "$bin"
 #                      A bump must ship something. With --require the command fails when the list is
 #                      empty. Without it, the command fails only when HEAD changes the version and
 #                      the list is empty, so CI can run it on every pull request.
+#                      A release must also carry its notes: release-notes/vX.Y.Z.md, drafted with
+#                      /foghorn:draft before the bump (CI has no AI). The check applies to a bump,
+#                      and to --require on a version that has no tag yet.
+#                      --drift fails when main holds shipped files and the version is still the last
+#                      tag's: a release is overdue.
 case "${1:-}" in
   release-check)
     shift
     require=0
+    drift=0
     if [ "${1:-}" = "--require" ]; then require=1; shift; fi
+    if [ "${1:-}" = "--drift" ]; then drift=1; shift; fi
     base="${1:-HEAD}"
     last="$(git describe --tags --abbrev=0 --match 'v*' "$base" 2>/dev/null || true)"
     if [ -z "$last" ]; then echo "release-check: no v* tag before $base (fetch the tags)" >&2; exit 1; fi
@@ -35,6 +42,20 @@ case "${1:-}" in
     if [ "$base" != HEAD ] && [ "$(version_at "$base")" != "$(version_at HEAD)" ]; then bumping=1; fi
     if [ -n "$shipped" ]; then
       echo "a release would ship, since $last:"; echo "$shipped" | sed 's/^/  /'
+      if [ "$drift" = 1 ] && [ "$(version_at HEAD)" = "${last#v}" ]; then
+        n="$(echo "$shipped" | wc -l | tr -d ' ')"
+        echo "release-check: $n shipped file(s) are unreleased since $last. Cut a release: draft the notes with /foghorn:draft $last..HEAD into release-notes/vX.Y.Z.md, bump the version, merge." >&2
+        exit 1
+      fi
+      ver="$(version_at HEAD)"
+      if [ "$drift" = 0 ] && { [ "$bumping" = 1 ] || { [ "$require" = 1 ] && ! git rev-parse -q --verify "refs/tags/v$ver" >/dev/null; }; }; then
+        notes="release-notes/v$ver.md"
+        if [ ! -s "$notes" ] || ! head -5 "$notes" | grep -q "$ver"; then
+          echo "release-check: $notes is missing, empty, or does not name $ver in its first lines." >&2
+          echo "Draft it with /foghorn:draft $last..HEAD and commit it in this PR. The release workflow publishes that file." >&2
+          exit 1
+        fi
+      fi
       exit 0
     fi
     echo "release-check: nothing has changed for users since $last (only docs, README, workflows, tests or AGENTS.md)." >&2
