@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: '17 7 * * 1'
 
 permissions:
   contents: read
@@ -36,6 +38,18 @@ jobs:
           fetch-depth: 0
       - name: A bump needs a shipped change
         run: ./build.sh release-check "origin/${{ github.base_ref }}"
+
+  # Shipped changes that merge to main reach users only in a release. This job goes red when
+  # main holds shipped files and the version is still the last tag's, so a missing release shows.
+  release-overdue:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Shipped changes must be released
+        run: ./build.sh release-check --drift
 
   # The binaries are not in git: the release workflow builds them. This job proves that every
   # target still compiles, so a release cannot fail on a build error.

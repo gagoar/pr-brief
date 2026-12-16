@@ -9,6 +9,9 @@
 # one. No personal access token: the job uses its own token and OIDC. Actions are pinned to full
 # commit SHAs.
 #
+# The release notes are a file in the release PR, release-notes/vX.Y.Z.md. The workflow publishes
+# them as written.
+#
 # Run it by hand (Actions > release > Run workflow) to release an older commit that was never
 # released, or to rehearse: dry_run builds and checks everything and prints what it would publish.
 name: release
@@ -131,9 +134,19 @@ jobs:
           # A release made by hand for an older commit must not become "latest".
           latest=--latest
           [ "$EVENT" = "workflow_dispatch" ] && latest=--latest=false
-          gh release create "v$VERSION" --target "$SHA" --title "v$VERSION" \
-            --generate-notes --notes "Binaries are attested. Check them against SHA256SUMS." \
-            "$latest"
+          # The notes are written before the bump (/foghorn:draft) and committed in the release PR:
+          # CI has no AI. release-check refuses a bump without them. Only a hand-run release of an
+          # old commit, from before the file existed, falls back to generated notes.
+          notes="release-notes/v$VERSION.md"
+          footer="Binaries are attested. Check them against SHA256SUMS."
+          if [ -s "$notes" ]; then
+            { cat "$notes"; printf '\n\n%s\n' "$footer"; } > "$RUNNER_TEMP/notes.md"
+            gh release create "v$VERSION" --target "$SHA" --title "v$VERSION" \
+              --notes-file "$RUNNER_TEMP/notes.md" "$latest"
+          else
+            gh release create "v$VERSION" --target "$SHA" --title "v$VERSION" \
+              --generate-notes --notes "$footer" "$latest"
+          fi
           gh release upload "v$VERSION" "$BIN"/pr-brief-* SHA256SUMS --clobber
 
       # The floating major tag (v0) is what a GitHub Action user pins. Move it only for a merge
